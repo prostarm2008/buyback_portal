@@ -1470,8 +1470,14 @@ const Sync = {
     if (!rows.length) return { pushed: 0, conflicts: [], errors: [], results: [] };
     const results = [], errors = [];
     /* in batches, so one very large sync does not time the flow out */
-    for (let i = 0; i < rows.length; i += 80) {
-      const chunk = rows.slice(i, i + 80);
+    /* each row costs the flow two sequential SharePoint calls (find, then
+       create/update) at ~1-2s apiece; a batch big enough to run past the
+       HTTP trigger's own response-timeout window comes back as a 504 from
+       the gateway even though the flow itself kept running in the
+       background, so chunks are kept small enough to answer well inside it */
+    const PUSH_CHUNK_SIZE = 15;
+    for (let i = 0; i < rows.length; i += PUSH_CHUNK_SIZE) {
+      const chunk = rows.slice(i, i + PUSH_CHUNK_SIZE);
       const r = await Cloud.call('push', { rows: chunk });
       (r.results || []).forEach(x => results.push(x));
       (r.errors || []).forEach(x => errors.push(x));
