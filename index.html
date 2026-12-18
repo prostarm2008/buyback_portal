@@ -1861,7 +1861,7 @@ function save(){
      so a burst of edits in one dialog travels as one request */
   try{ if(typeof Sync!=='undefined') Sync.onSave(); }catch(e){}
 }
-function resetAll(){ DB=seed(); save(); render(); toast('Demo data reset','All records restored.'); }
+function resetAll(){ DB=seed(); applySavedUsers(DB); save(); render(); toast('Demo data reset','All records restored.'); }
 const SESS='prostarm.trce.clean.session';
 
 /* ---------- stock helpers ---------- */
