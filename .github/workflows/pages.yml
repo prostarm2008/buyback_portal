@@ -48,7 +48,10 @@ jobs:
           // strip the two progressive-enhancement tags, then boot
           const h=fs.readFileSync('index.html','utf8').split('\n')
             .filter(l=>!/fonts\.(googleapis|gstatic)|cdnjs\.cloudflare/.test(l)).join('\n');
-          const d=new JSDOM(h,{runScripts:'dangerously',url:'https://x.test/'});
+          // jsdom has no TextDecoder/TextEncoder; every real browser does, and the
+          // bundled spreadsheet reader needs it. Give the test window the same.
+          const d=new JSDOM(h,{runScripts:'dangerously',url:'https://x.test/',
+            beforeParse(w){ w.TextDecoder=require('util').TextDecoder; w.TextEncoder=require('util').TextEncoder; }});
           setTimeout(()=>{
             const w=d.window;
             const okLogin=!!w.document.getElementById('login');
