@@ -1815,11 +1815,19 @@ function load(){
 /* an imported user list lives in the saved database and is put back over the
    demo accounts before anything reads USERS */
 function applySavedUsers(db){
+  if(!db) return;
   /* branches first: the users reference them */
-  if(db&&Array.isArray(db.branches)&&db.branches.length) setBranches(db.branches);
+  if(Array.isArray(db.branches)&&db.branches.length) setBranches(db.branches);
   else setBranches(DEMO_BRANCHES);
-  if(db&&Array.isArray(db.users)&&db.users.length) setUsers(db.users);
+  /* keep db.branches/db.users in step with what's actually loaded (even the
+     shipped demo set), so flattenAll() always has master rows to push —
+     previously these stayed unset until an import happened to introduce a
+     new branch or run at all, so BB_Masters got nothing to sync in the
+     meantime */
+  db.branches=BRANCH_MASTER.map(b=>Object.assign({},b));
+  if(Array.isArray(db.users)&&db.users.length) setUsers(db.users);
   else setUsers(DEMO_USERS);
+  db.users=USERS.map(u=>Object.assign({},u));
 }
 function migrate(db){
   (db.repairs||[]).forEach(r=>{ if(r.status==='Testing') r.status='Testing Done'; });
