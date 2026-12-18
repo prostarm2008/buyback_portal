@@ -66,7 +66,7 @@ jobs:
           const h=fs.readFileSync('index.html','utf8');
           const bad=[];
           // a real flow URL carries a signature; it must never live in the file
-          if(/logic\.azure\.com.*sig=/.test(h)) bad.push('a Power Automate URL with a signature');
+          if(/(logic\.azure\.com|powerplatform\.com).*sig=/.test(h)) bad.push('a Power Automate URL with a signature');
           if(/\"token\"\s*:\s*\"[^\"]{8,}\"/.test(h)) bad.push('a hard-coded token');
           if(bad.length){ console.error('Refusing to publish:', bad.join('; ')); process.exit(1); }
           console.log('no embedded secrets');
