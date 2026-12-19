@@ -1,0 +1,67 @@
+{
+ "branches": [
+  {
+   "code": "KN",
+   "name": "KN-Bangalore",
+   "state": "Karnataka",
+   "region": "South",
+   "status": "Active"
+  },
+  {
+   "code": "MH",
+   "name": "MH-Mumbai",
+   "state": "Maharashtra",
+   "region": "West",
+   "status": "Active"
+  },
+  {
+   "code": "UP",
+   "name": "UP-Lucknow",
+   "state": "Uttar Pradesh",
+   "region": "North",
+   "status": "Active"
+  },
+  {
+   "code": "WB",
+   "name": "WB-Kolkata",
+   "state": "West Bengal",
+   "region": "East",
+   "status": "Active"
+  },
+  {
+   "code": "GJ",
+   "name": "GJ-Ahmedabad",
+   "state": "Gujarat",
+   "region": "West",
+   "status": "Active"
+  },
+  {
+   "code": "TL",
+   "name": "TL-Hyderabad",
+   "state": "Telangana",
+   "region": "South",
+   "status": "Active"
+  },
+  {
+   "code": "RJ",
+   "name": "RJ-Jaipur",
+   "state": "Rajasthan",
+   "region": "North",
+   "status": "Active"
+  },
+  {
+   "code": "BH",
+   "name": "BH-Patna",
+   "state": "Bihar",
+   "region": "East",
+   "status": "Active"
+  },
+  {
+   "code": "HO",
+   "name": "Head Office",
+   "state": "Maharashtra",
+   "region": "West",
+   "status": "Active"
+  }
+ ]
+}

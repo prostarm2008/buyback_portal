@@ -1,0 +1,9 @@
+[
+ { "userId": "PM1267", "name": "Prasenjit Das", "role": "Admin", "branch": "Head Office", "region": "West", "email": "name@prostarm.com", "reportsTo": "", "active": true },
+ { "userId": "PM0001", "name": "Example project head", "role": "ProjectHead", "branch": "Head Office", "region": "West", "email": "", "reportsTo": "", "active": true },
+ { "userId": "PM0002", "name": "Example project team member", "role": "Project", "branch": "Head Office", "region": "West", "email": "", "reportsTo": "PM0001", "active": true },
+ { "userId": "PM0003", "name": "Example branch team", "role": "Branch", "branch": "MH-Mumbai", "region": "West", "email": "", "reportsTo": "", "active": true },
+ { "userId": "PM0004", "name": "Example branch TRCE", "role": "BranchTRCE", "branch": "MH-Mumbai", "region": "West", "email": "", "reportsTo": "", "active": true },
+ { "userId": "PM0005", "name": "Example HO TRCE", "role": "HOTRCE", "branch": "Head Office", "region": "West", "email": "", "reportsTo": "", "active": true },
+ { "userId": "PM0006", "name": "Example finance audit", "role": "Audit", "branch": "Head Office", "region": "West", "email": "", "reportsTo": "", "active": true }
+]
