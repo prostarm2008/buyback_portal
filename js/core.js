@@ -129,6 +129,15 @@ function migrate(db){
   const base=seed();
   Object.keys(base).forEach(k=>{ if(db[k]===undefined) db[k]=base[k]; });
   if(!Array.isArray(db.files)) db.files=[];
+  /* 2.0.2: one record per branch name; a repeated code gets the city letters (same result on every device) */
+  if(Array.isArray(db.branches)){
+    const byName={}; db.branches=db.branches.filter(b=>b&&b.name&&!byName[b.name]&&(byName[b.name]=1));
+    const codes={};
+    db.branches.forEach(b=>{ let c=String(b.code||'').toUpperCase();
+      if(!c||codes[c]){ const p=b.name.toUpperCase().replace(/[^A-Z0-9-]/g,'').split('-'); const base=(p[0]||'').slice(0,2)+(p[1]||p[0]||'').slice(0,2)||'BR';
+        c=base; for(let i=2;codes[c];i++) c=base+i; b.code=c; }
+      codes[c]=1; });
+  }
   (db.repairs||[]).forEach(r=>{ if(r.status==='Testing') r.status='Testing Done'; });
   if(!Array.isArray(db.openings)) db.openings=[];
   db.seq=db.seq||{}; if(!db.seq.opn) db.seq.opn=1;

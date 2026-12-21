@@ -74,7 +74,7 @@ function checkUsers(raw){
       /* A branch nobody has heard of is a new branch if the sheet says which
          region it is in, and a typo if it does not. */
       if(u.region) newBranch[u.branch]={name:u.branch,region:u.region,
-        code:(u.branch.split('-')[0]||'').toUpperCase().slice(0,4),state:'',status:'Active'};
+        code:freeBranchCode(u.branch,Object.values(newBranch).map(b=>b.code)),state:'',status:'Active'};
       else bad.push('Branch "'+u.branch+'" is not in the branch master, and the row gives no '
         +'Region, so it cannot be added as a new one. Either correct the branch or fill in Region.');
     }
@@ -350,4 +350,15 @@ function restoreBackupDo(){
     WIZ.restore=null; applySavedUsers(DB); logSys('Backup restored by '+ME.name+'.'); save();
     closeDlg(); toast('Backup restored',ONLINE()?'SharePoint now holds the restored data.':'This browser now holds the restored data.'); render();
   }).catch(x=>{ e.textContent=x.message; busyBtn('rb_go',false); });
+}
+
+/* 2.0.2: a branch code nobody else has – state prefix + the first letters of the city (KN-Mysuru → KNMY),
+   then a number if even that is taken. The code is only shown on the Branch master tab. */
+function freeBranchCode(name,extra){
+  const taken=new Set(BRANCH_MASTER.map(b=>String(b.code||'').toUpperCase()).concat((extra||[]).map(c=>String(c).toUpperCase())));
+  const parts=String(name||'').toUpperCase().replace(/[^A-Z0-9-]/g,'').split('-');
+  let c=((parts[0]||'').slice(0,2)+(parts[1]||parts[0]||'').slice(0,2))||'BR';
+  if(!taken.has(c)) return c;
+  for(let i=2;i<100;i++) if(!taken.has(c+i)) return c+i;
+  return c+Date.now().toString(36).slice(-3).toUpperCase();
 }

@@ -124,20 +124,24 @@
      ===================================================================== */
   // collection → key field. 'users' is kept only in local mode (on SharePoint the list is users.json).
   BB.COLLS = { provisions: 'id', additional: 'id', stock: 'id', transfers: 'id', repairs: 'id', issues: 'id', audits: 'id',
-    scraps: 'id', handovers: 'id', openings: 'id', notif: 'id', log: 'id', files: 'id', branches: 'code', users: 'id' };
+    scraps: 'id', handovers: 'id', openings: 'id', notif: 'id', log: 'id', files: 'id', branches: 'name', users: 'id' };
+  // 2.0.2: branches are keyed by NAME. A code is not unique (the user-sheet import gave KN-Mysuru the code KN of KN-Bangalore),
+  // and two records with one key made every save look like a branch change – refused by BB-02 for everyone but the admin.
   function colls() { return Object.keys(BB.COLLS).filter(function (c) { return !(c === 'users' && BB.online()); }); }
+  // masters travel only with the administrator's saves (BB-02 refuses them from anyone else)
+  function diffColls() { var u = BB.user(); return colls().filter(function (c) { return c !== 'branches' || !u || u.role === 'Admin'; }); }
   var shadow = {}, shadowSeq = {};
   function J(r) { return JSON.stringify(r); }
   function clone(r) { return r === undefined ? r : JSON.parse(J(r)); }
   function keyOf(coll, r) { var k = r && r[BB.COLLS[coll] || 'id']; return k === undefined || k === null || k === '' ? null : String(k); }
   BB.snap = function (db) {
     shadow = {}; shadowSeq = Object.assign({}, (db && db.seq) || {});
-    colls().forEach(function (c) { var m = shadow[c] = {}; ((db && db[c]) || []).forEach(function (r) { var k = keyOf(c, r); if (k !== null) m[k] = J(r); }); });
+    colls().forEach(function (c) { var m = shadow[c] = {}; ((db && db[c]) || []).forEach(function (r) { var k = keyOf(c, r); if (k !== null && !(k in m)) m[k] = J(r); }); });
   };
   function onlyQty(oldJson, r) { var o = JSON.parse(oldJson); o.qty = r.qty; return J(o) === J(r); }
   BB.diff = function (db) {
     var ch = [];
-    colls().forEach(function (c) {
+    diffColls().forEach(function (c) {
       var arr = db[c] || [], old = shadow[c] || {}, seen = {}, n = arr.length;
       arr.forEach(function (r, i) {
         var k = keyOf(c, r); if (k === null || seen[k]) return; seen[k] = 1;
@@ -163,9 +167,10 @@
     changes.forEach(function (c) {
       if (c.op === 'seq') { shadowSeq[c.key] = (db.seq || {})[c.key]; return; }
       if (!BB.COLLS[c.coll] || (c.coll === 'users' && BB.online())) return;
+      var id = (c.rec && keyOf(c.coll, c.rec)) || String(c.id);
       var m = shadow[c.coll] = shadow[c.coll] || {}, arr = db[c.coll] || [], hit = null;
-      for (var i = 0; i < arr.length; i++) if (keyOf(c.coll, arr[i]) === String(c.id)) { hit = arr[i]; break; }
-      if (hit) m[c.id] = J(hit); else delete m[c.id];
+      for (var i = 0; i < arr.length; i++) if (keyOf(c.coll, arr[i]) === id) { hit = arr[i]; break; }
+      if (hit) m[id] = J(hit); else delete m[id];
     });
   }
   /* replay a change set onto a database */
@@ -175,7 +180,8 @@
       if (c.op === 'seq') { db.seq = db.seq || {}; db.seq[c.key] = Math.max(+db.seq[c.key] || 0, +c.value || 0); return; }
       if (!BB.COLLS[c.coll]) return;
       var key = BB.COLLS[c.coll], arr = db[c.coll] = db[c.coll] || [], i = -1;
-      for (var k = 0; k < arr.length; k++) if (arr[k] && String(arr[k][key]) === String(c.id)) { i = k; break; }
+      var cid = c.rec && c.rec[key] !== undefined && c.rec[key] !== null && c.rec[key] !== '' ? c.rec[key] : c.id;
+      for (var k = 0; k < arr.length; k++) if (arr[k] && String(arr[k][key]) === String(cid)) { i = k; break; }
       if (c.op === 'upsert') {
         if (i >= 0) {   // in place: screens and forms that hold this record keep a live object
           var o = arr[i], n = clone(c.rec);
