@@ -150,7 +150,16 @@ function submitCollection(pid){
     mix[c.cond]=(mix[c.cond]||0)+ +c.qty;
     c.draft=false; c.submittedAt=stamp(); c.submittedBy=ME.id;
   }));
-  p.status=p.items.every(x=>itemColl(x)>=(+x.qty))?'Fully Collected':'Partially Collected';
+  /* 2.0.4 — every provisioned line accounted for (collected in full, or declared nil at site with a reason)
+     closes the collection in the same step; no separate Close press is needed */
+  const wasDone=p.status==='Fully Collected';
+  const retIss=p.issueRef?DB.issues.find(x=>x.id===p.issueRef):null;
+  p.status=p.items.every(x=>itemColl(x)>=(+x.qty))||!openShort(p)||(retIss&&!pendQty(retIss))?'Fully Collected':'Partially Collected';
+  if(p.status==='Fully Collected'&&!wasDone&&variance(p)>0)
+    logP(p,'Collection complete — '+N(collQty(p))+' of '+N(provQty(p))+' units; '+nilLines(p)+' line(s) declared nil at site.');
+  if(p.status==='Fully Collected'&&!wasDone)
+    notify(USERS.filter(u=>u.role==='Audit').map(u=>u.email).join(', '),'[Buyback] '+p.id+' collection complete',
+      p.customer+' at '+p.branch+'. Variance '+N(variance(p))+' units.');
   if(p.issueRef){ const iss=DB.issues.find(x=>x.id===p.issueRef);
     if(iss) logSys('Return against issue '+iss.id+' recorded through collection on '+p.id+' — '+N(q)+' unit(s). Pending now '+N(pendQty(iss))+'.'); }
   logP(p,'Collection submitted — '+n+' entr'+(n>1?'ies':'y')+', '+N(q)+' unit(s): '+

@@ -43,7 +43,7 @@ function reportRows(t){
   const P=DB.provisions.filter(scopeProv);
   if(t==='ret') return {h:['Issue','DC number','Return provision','Branch'].concat(refCsvHead,['Site / project','Material','Issued','Returned','Pending','Issue date','Expected return','Responsible','Status','Damaged on return']),
     r:DB.issues.filter(i=>['Admin','Audit'].includes(ME.role)||i.branch===ME.branch).flatMap(i=>i.lines.map((l,ix)=>
-      [i.id,i.dcNo||'',i.retRef||'',i.branch].concat(refCsvRow(i),[i.site||i.siteId||'',l.desc,l.qty,lineReturned(i,ix),(+l.qty)-lineReturned(i,ix),
+      [i.id,i.dcNo||'',i.retRef||'',i.branch].concat(refCsvRow(i),[i.site||i.siteId||'',l.desc,l.qty,lineReturned(i,ix),linePending(i,ix),
        i.date,i.expReturn||'',i.issuedTo||i.engineer||'',retStatus(i),
        issReturns(i).reduce((a,r)=>a+((r.lines[ix]||{}).damaged||0),0)])))};
   if(t==='recon') return {h:['Transfer','From','To'].concat(refCsvHead,['Material','Type','Transferred','Received','Not received',

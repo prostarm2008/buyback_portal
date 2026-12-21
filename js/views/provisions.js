@@ -596,9 +596,13 @@ function viewProvision(id){
   /* ---- tab bodies ---- */
   const dN=draftCount(p), dQ=draftQty(p);
   const overview=`
-   ${p.issueRef?`<div class="banner" style="border-left-color:var(--c-eng)"><b>Return against issue ${esc(p.issueRef)}</b>
+   ${p.issueRef?(()=>{const iss=DB.issues.find(x=>x.id===p.issueRef);
+     return `<div class="banner" style="border-left-color:var(--c-eng)"><b>Return against issue ${esc(p.issueRef)}${iss?' — '+esc(retStatus(iss)):''}</b>
      <p>Raised automatically when serviceable material was issued to ${esc(p.site)}. These units were replaced at site
-     and are due back — collect them exactly as any other buyback.</p></div>`:''}
+     and are due back. Record what came back on each line below and press <b>Submit collection</b> — Pending returns
+     and Request tracking update from this same record${iss?` (issued ${N(issQty(iss))}, returned ${N(retQty(iss))}, pending <b>${N(pendQty(iss))}</b>)`:''}.
+     A unit that came back different from the one issued: use <b>Line found at site</b> and pick the line it replaces.</p>
+     ${iss?`<div style="margin-top:10px"><button class="btn ghost sm" onclick="go('returns')">Open Pending returns</button></div>`:''}</div>`;})():''}
    ${dQ?`<div class="banner" style="border-left-color:var(--amber)"><b>${dN} collection entr${dN>1?'ies':'y'} in draft — ${N(dQ)} unit(s)</b>
      <p>Nothing has reached branch stock yet. Keep adding lines, then press <b>Submit collection</b> at the bottom right.
      Until you do, the entries can still be discarded and nothing is visible to TRCE or audit.</p></div>`:''}

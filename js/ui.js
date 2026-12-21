@@ -32,8 +32,36 @@ const PAGES={
   audit  :{t:'Audit management',         roles:['Audit','Admin']},
   reports:{t:'Reports',                  roles:['ProjectHead','Project','Branch','BranchTRCE','HOTRCE','Audit','Admin']},
   flow   :{t:'Flow test & handover',     roles:['ProjectHead','Project','Branch','BranchTRCE','HOTRCE','Audit','Admin']},
-  admin  :{t:'Masters & administration', roles:['Admin']}
+  admin  :{t:'Masters & administration', roles:['Admin']},
+  blueprint:{t:'Solution blueprint',     roles:['ProjectHead','Audit','Admin']}
 };
+/* rail icons — the same line-icon set and stroke as the Spare & TRCE portal */
+const RICON={
+  home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  flag:'<path d="M5 21V4h11l-1.5 4L16 12H5"/>',
+  list:'<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+  collect:'<path d="M12 3v11M7 9l5 5 5-5"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>',
+  plus:'<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+  box:'<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',
+  layers:'<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+  swap:'<path d="M7 4L3 8l4 4M3 8h14"/><path d="M17 12l4 4-4 4M21 16H7"/>',
+  truck:'<path d="M2 6h11v10H2zM13 9h4l4 4v3h-8"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+  wrench:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
+  factory:'<path d="M3 21V10l6 4V10l6 4V6h6v15z"/>',
+  kan:'<rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="17" y="4" width="4" height="13" rx="1"/>',
+  store:'<path d="M3 9l2-5h14l2 5M4 9v11h16V9M9 20v-6h6v6"/>',
+  ret:'<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
+  trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+  shield:'<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+  chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  clip:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>',
+  db:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+  map:'<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>'
+};
+const svg=(n,c='')=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="${c}">${RICON[n]||''}</svg>`;
+const PAGE_ICON={dash:'home',track:'flag',prov:'list',collect:'collect',addl:'plus',binv:'box',opening:'layers',
+  handover:'swap',transfers:'truck',trce:'wrench',hotrce:'factory',repair:'kan',service:'store',returns:'ret',
+  scrap:'trash',audit:'shield',reports:'chart',flow:'clip',admin:'db',blueprint:'map'};
 /* The rail groups the chain under headings. A heading belongs to the pages
    inside the stage, so a role that sees only part of the chain still gets the
    right label over the pages it does see. */
@@ -46,13 +74,14 @@ const NAV_GROUPS=[
   {label:'Movement',                  pages:['handover','transfers']},
   {label:'TRCE and repair',           pages:['trce','hotrce','repair']},
   {label:'Re-issue and disposal',     pages:['service','returns','scrap']},
-  {label:'Verification and reports',  pages:['audit','reports','flow','admin']}
+  {label:'Verification and reports',  pages:['audit','reports','flow']},
+  {label:'Administration',            pages:['admin','blueprint']}
 ];
 const navGroupOf=k=>{const g=NAV_GROUPS.find(x=>x.pages.indexOf(k)>=0);return g?g.label:null;};
 
 function counts(){
   const c={};
-  c.collect=DB.provisions.filter(p=>scopeProv(p)&&['Action Required','Partially Collected'].includes(p.status)).length;
+  c.collect=DB.provisions.filter(p=>scopeProv(p)&&COLLECT_OPEN.includes(p.status)).length;
   c.transfers=DB.transfers.filter(t=>inScopeTrf(t)&&!['Closed','Rejected'].includes(t.status)&&trfNext(t).mine).length;
   const inb=loc=>DB.transfers.filter(t=>inScopeTrf(t)&&t.toLoc===loc&&
     (loc==='HOTRCE'||t.toBranch===ME.branch)&&['Dispatched','In Transit','Received'].includes(t.status)).length;
@@ -75,18 +104,14 @@ function drawNav(){
   const mine=Object.entries(PAGES).filter(([k,p])=>p.roles.includes(ME.role));
   /* which stage the person is standing in; that one is open, and so is any
      stage holding something that needs them */
-  const here=navGroupOf(PAGE);
-  const openGrp=g=>!g||g===here||NAVOPEN[g];
-  const waiting=g=>mine.filter(([k])=>navGroupOf(k)===g).reduce((a,[k])=>a+(c[k]||0),0);
+  /* Spare & TRCE rail: every page visible, grouped under plain headings, an icon on each, a red count where work waits */
   document.getElementById('nav').innerHTML=mine.map(([k,p],ix)=>{
     const g=navGroupOf(k), prevG=ix?navGroupOf(mine[ix-1][0]):null;
-    const head=(g&&g!==prevG)
-      ? `<button class="navgrp ${openGrp(g)?'open':''}" onclick="navToggle('${esc(g)}')"
-           aria-expanded="${openGrp(g)?'true':'false'}"><i>\u203a</i>${g}${
-           waiting(g)?`<span class="pill">${waiting(g)}</span>`:''}</button>` : '';
-    return head+
-      `<a class="${k===PAGE?'on':''} ${openGrp(g)?'':'fold'}" onclick="go('${k}')" tabindex="0" onkeydown="if(event.key==='Enter')go('${k}')">${p.t}${c[k]?`<span class="pill">${c[k]}</span>`:''}</a>`;
+    return (g&&g!==prevG?`<div class="grp">${esc(g)}</div>`:'')+
+      `<a class="${k===PAGE?'on':''}" ${k===PAGE?'aria-current="page"':''} onclick="go('${k}')" tabindex="0" onkeydown="if(event.key==='Enter')go('${k}')">${svg(PAGE_ICON[k]||'list')}<span>${esc(p.t)}</span>${c[k]?`<span class="cnt">${c[k]>99?'99+':c[k]}</span>`:''}</a>`;
   }).join('');
+  { const on=document.querySelector('#nav a.on'), nv=document.getElementById('nav');   // keep the current page in view inside the rail only
+    if(on&&nv){ const t=on.offsetTop-nv.offsetTop; if(t<nv.scrollTop||t+on.offsetHeight>nv.scrollTop+nv.clientHeight) nv.scrollTop=Math.max(0,t-nv.clientHeight/2); } }
   document.getElementById('railMe').innerHTML=`<b>${esc(ME.name)}</b><span>${ROLE_LABEL[ME.role]} · ${esc(ME.branch)}</span>`+
     `<span class="railver">v${esc(BB_CONFIG.version)} · ${ONLINE()?'SharePoint':'This browser'}</span>`+
     (ONLINE()?`<button onclick="changePassword()">Change password</button><button onclick="logout()">Sign out</button>`:
@@ -122,7 +147,7 @@ function render(){
   document.getElementById('pgTitle').textContent=PAGES[PAGE].t;
   v.innerHTML=({returns:viewReturns,handover:viewHandover,track:viewTrack,flow:viewFlow,dash:viewDash,prov:viewProvList,collect:viewCollect,addl:viewAddl,binv:viewBranchInv,opening:viewOpening,
     transfers:viewTransfers,trce:viewTRCE,repair:viewRepair,hotrce:viewHOTRCE,service:viewService,
-    scrap:viewScrap,audit:viewAudit,reports:viewReports,admin:viewAdmin}[PAGE]||viewDash)();
+    scrap:viewScrap,audit:viewAudit,reports:viewReports,admin:viewAdmin,blueprint:viewBlueprint}[PAGE]||viewDash)();
 }
 const openProv=id=>{OPEN={kind:'prov',id};render();window.scrollTo(0,0);};
 const openTrf=id=>{OPEN={kind:'trf',id};render();window.scrollTo(0,0);};
@@ -383,7 +408,8 @@ function needsMyAction(){
     const n=provNextFull(p); if(n.mine&&n.label)
       out.push({kind:'Provision',id:p.id,title:p.id+', '+p.customer,
         sub:(p.items.length?matDesc(p.items[0])+(p.items.length>1?' +'+(p.items.length-1)+' more':''):'no line items'),
-        next:n.label,who:n.who,chip:p.status,open:"openProv('"+p.id+"')",route:routeHTML(p,true),
+        next:(p.issueRef&&COLLECT_OPEN.includes(p.status)?'Record the return from site — against '+p.issueRef:n.label),
+        who:n.who,chip:p.status,open:"openProv('"+p.id+"')",route:routeHTML(p,true),
         obj:p,branch:p.branch,sla:slaOf(p),qty:provQty(p),
         ref:refLine(p),extra:draftQty(p)?N(draftQty(p))+' in draft':''});
   });
@@ -410,13 +436,14 @@ function needsMyAction(){
   });
   DB.issues.filter(i=>['Admin'].includes(ME.role)||i.branch===ME.branch).forEach(i=>{
     if(!i.retRef||!pendQty(i)) return;
+    const rp=issProv(i); if(rp&&COLLECT_OPEN.includes(rp.status)&&scopeProv(rp)) return;   // listed once, as its return provision
     const st=retStatus(i);
     if(ME.role!=='Branch'&&ME.role!=='Admin') return;
     out.push({kind:'Return',id:i.retRef,title:i.retRef+', '+(i.site||i.siteId||i.customer),
       sub:N(pendQty(i))+' of '+N(issQty(i))+' unit(s) still at site · '+(i.issuedTo||i.engineer||'—'),
       next:st==='Overdue'?'Chase the overdue return':'Record the return when it comes back',
       who:'Branch team, '+i.branch,chip:st==='Overdue'?'Audit Rejected':'Partially Collected',
-      open:"go('returns')",route:'',obj:i,branch:i.branch,qty:pendQty(i),
+      open:"recordReturn('"+i.id+"')",route:'',obj:i,branch:i.branch,qty:pendQty(i),
       sla:st==='Overdue'?{prio:'P1',cls:'br',txt:'Overdue '+days(i.expReturn)+' d'}:null,
       ref:refLine(i),extra:st==='Overdue'?days(i.expReturn)+' d late':''});
   });

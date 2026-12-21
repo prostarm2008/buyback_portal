@@ -191,22 +191,62 @@ const issQty=i=>i.lines.reduce((a,l)=>a+ +l.qty,0);
    from the provision's submitted collections, so Pending returns and Collection can never disagree.
    An issue without a return provision keeps its own Record return form. */
 const issProv=i=>i&&i.provRef?DB.provisions.find(p=>p.id===i.provRef):null;
-/* which issue line a provision line belongs to: stored from 2.0.3, by position for older provisions */
-const provLineIx=(p,it)=>it.issueLine!==undefined?+it.issueLine:(it.found?-1:p.items.filter(x=>!x.found).indexOf(it));
+/* 2.0.4 — which issue line each provision line answers for.
+   · a provisioned line: the issue line it was raised from (stored as issueLine; by position for older provisions)
+   · a line "found at site" in place of a provisioned line: that same issue line
+   · a line found at site with no link: the first issue line of the same material still owed, else extra
+   A line declared "Nil at site" closes that much of the issue line as not coming back. */
+const COLLECT_OPEN=['Action Required','Partially Collected','Submitted'];
+const sameMat=(a,b)=>a&&b&&String(a.cat||'')===String(b.cat||'')&&String(a.cap||'')===String(b.cap||'')
+  &&(!a.make||!b.make||String(a.make)===String(b.make));
+function issMap(i,p){
+  const base=p.items.filter(x=>!x.found), map=new Map();
+  base.forEach((it,k)=>{ const ix=it.issueLine!==undefined&&it.issueLine!==''?+it.issueLine:k;
+    map.set(it.id,ix>=0&&ix<i.lines.length?ix:-1); });
+  const got=i.lines.map(()=>0);
+  base.forEach(it=>{const ix=map.get(it.id); if(ix>=0) got[ix]+=itemColl(it);});
+  p.items.filter(x=>x.found).forEach(it=>{
+    let ix=-1;
+    if(it.replacesId&&map.has(it.replacesId)) ix=map.get(it.replacesId);
+    if(ix<0){ ix=i.lines.findIndex((l,k)=>sameMat(it,l.src||l)&&got[k]<(+l.qty));
+      if(ix<0) ix=i.lines.findIndex((l,k)=>String((l.src||l).cat||'')===String(it.cat||'')&&got[k]<(+l.qty));
+      if(ix<0) ix=i.lines.findIndex(l=>String((l.src||l).cat||'')===String(it.cat||'')); }
+    map.set(it.id,ix); if(ix>=0) got[ix]+=itemColl(it);
+  });
+  return map;
+}
+/* the whole account of one issue: issued, returned, declared nil and still pending, line by line */
+function issAcct(i){
+  const p=issProv(i), L=i.lines.map(l=>({issued:+l.qty||0,returned:0,nil:0,damaged:0}));
+  if(!p){
+    (i.returns||[]).forEach(r=>(r.lines||[]).forEach((x,ix)=>{ if(L[ix]&&x){ L[ix].returned+=+x.qty||0; L[ix].damaged+=+x.damaged||0; }}));
+  } else {
+    const m=issMap(i,p);
+    p.items.forEach(it=>{ const ix=m.get(it.id); if(!(ix>=0)||!L[ix]) return;
+      (it.collected||[]).filter(c=>!isDraftC(c)).forEach(c=>{ L[ix].returned+=+c.qty||0;
+        if(RET_UNSERVICEABLE.includes(c.cond)) L[ix].damaged+=+c.qty||0; });
+      if(isNil(it)&&!it.found) L[ix].nil+=+(it.nil.qty||0);
+    });
+  }
+  const done=!!p&&!COLLECT_OPEN.includes(p.status);          // collection closed on the provision
+  L.forEach(l=>{ l.pending=done?0:Math.max(0,l.issued-l.returned-l.nil); l.short=Math.max(0,l.issued-l.returned-l.pending); });
+  const sum=k=>L.reduce((a,l)=>a+l[k],0);
+  return {prov:p,done,lines:L,issued:sum('issued'),returned:sum('returned'),nil:sum('nil'),pending:sum('pending'),short:sum('short'),damaged:sum('damaged')};
+}
 function issReturns(i){
   const p=issProv(i);
   if(!p) return i.returns||[];
-  const out=[];
+  const m=issMap(i,p), out=[];
   p.items.forEach(it=>{
-    const ix=provLineIx(p,it); if(ix<0||ix>=i.lines.length) return;
+    const ix=m.get(it.id); if(!(ix>=0)) return;
     (it.collected||[]).filter(c=>!isDraftC(c)).forEach(c=>{
       const lines=i.lines.map(()=>({qty:0}));
       lines[ix]={qty:+c.qty,cond:c.cond,bucket:BUCKET_OF(c.cond),damaged:RET_UNSERVICEABLE.includes(c.cond)?+c.qty:0};
-      out.push({id:c.viaReturn||c.id,at:c.date,by:c.by,receiver:userName(c.by),remarks:c.remarks||'',
+      out.push({id:c.viaReturn||c.id,at:c.date,by:c.by,receiver:userName(c.by),remarks:(it.found?'Found at site · ':'')+(c.remarks||''),
         damageRemarks:RET_UNSERVICEABLE.includes(c.cond)?(c.remarks||''):'',lines,ts:c.submittedAt||c.date,provRef:p.id});
     });
   });
-  return out;
+  return out.sort((a,b)=>String(a.ts||'').localeCompare(String(b.ts||'')));
 }
 /* returns recorded on Pending returns before 2.0.3 are copied onto the provision as collected – no stock is
    added again (it was booked when the return was recorded). Same result on every device, so nothing travels twice. */
@@ -215,6 +255,7 @@ function syncIssueReturns(db){
   (db.issues||[]).forEach(i=>{
     const p=i.provRef?(db.provisions||[]).find(x=>x.id===i.provRef):null;
     if(!p||!(i.returns||[]).length) return;
+    const n0=n;
     i.returns.forEach(r=>(r.lines||[]).forEach((x,ix)=>{
       if(!x||!(+x.qty)) return;
       const it=p.items.find(t=>t.issueLine!==undefined?+t.issueLine===ix:false)||p.items.filter(t=>!t.found)[ix];
@@ -222,11 +263,14 @@ function syncIssueReturns(db){
       it.collected=it.collected||[];
       const cid='CL-'+r.id+'-'+ix;
       if(it.collected.some(c=>c.id===cid)) return;
-      it.collected.push({id:cid,qty:+x.qty,date:r.at,cond:x.cond||RET_DEFAULT_COND,remarks:r.damageRemarks||r.remarks||('Site return '+r.id),
+      /* never more than the line still owes — a unit already collected on the provision is not counted twice */
+      const room=Math.max(0,(+it.qty)-(it.collected||[]).filter(c=>!isDraftC(c)).reduce((a,c)=>a+(+c.qty||0),0));
+      const q=Math.min(+x.qty,room); if(!q) return;
+      it.collected.push({id:cid,qty:q,date:r.at,cond:x.cond||RET_DEFAULT_COND,remarks:r.damageRemarks||r.remarks||('Site return '+r.id),
         photo:'',by:r.by,draft:false,submittedAt:r.ts||r.at,submittedBy:r.by,viaReturn:r.id,stockBooked:true});
       n++;
     }));
-    if(['Action Required','Partially Collected','Submitted'].includes(p.status)){
+    if(n>n0&&['Action Required','Partially Collected','Submitted'].includes(p.status)){
       const got=it=>(it.collected||[]).filter(c=>!isDraftC(c)).reduce((a,c)=>a+(+c.qty||0),0);
       if(p.items.some(it=>got(it)>0)) p.status=p.items.every(it=>it.found||got(it)>=(+it.qty))?'Fully Collected':'Partially Collected';
     }
@@ -236,19 +280,23 @@ function syncIssueReturns(db){
   });
   return n;
 }
-const retQty=i=>issReturns(i).reduce((a,r)=>a+r.lines.reduce((x,l)=>x+ +(l.qty||0),0),0);
-const retDmg=i=>issReturns(i).reduce((a,r)=>a+r.lines.reduce((x,l)=>x+ +(l.damaged||0),0),0);
-const pendQty=i=>Math.max(0,issQty(i)-retQty(i));
+const retQty=i=>issAcct(i).returned;
+const retDmg=i=>issAcct(i).damaged;
+const pendQty=i=>issAcct(i).pending;
 function retStatus(i){
   if(i.closed) return 'Closed';
-  const p=pendQty(i), r=retQty(i);
-  if(!p) return 'Fully Returned';
+  const rp=issProv(i); if(rp&&rp.status==='Closed') return 'Closed';   // audit closed the return provision — nothing left to close by hand
+  const a=issAcct(i);
+  if(!a.pending) return a.short?'Short Closed':'Fully Returned';
   if(i.expReturn&&days(i.expReturn)>0) return 'Overdue';
-  return r?'Partially Returned':'Pending Return';
+  return a.returned||a.nil?'Partially Returned':'Pending Return';
 }
 const lineIssued=(i,ix)=>+i.lines[ix].qty;
-const lineReturned=(i,ix)=>issReturns(i).reduce((a,r)=>a+(+((r.lines[ix]||{}).qty)||0),0);
+const lineReturned=(i,ix)=>(issAcct(i).lines[ix]||{}).returned||0;
+const linePending=(i,ix)=>(issAcct(i).lines[ix]||{}).pending||0;
+const lineShort=(i,ix)=>(issAcct(i).lines[ix]||{}).short||0;
 
+const retTag=st=>`<span class="tag ${({'Fully Returned':'t-teal','Closed':'t-teal','Short Closed':'t-grey','Overdue':'t-red','Partially Returned':'t-amber','Pending Return':'t-amber'})[st]||'t-grey'}">${esc(st)}</span>`;
 function viewReturns(){
   const br=['Admin','Audit'].includes(ME.role)?null:ME.branch;
   let list=DB.issues.filter(i=>!br||i.branch===br);
@@ -269,7 +317,7 @@ function viewReturns(){
     ${kpi('Overdue',byStatus('Overdue'),'Past the expected return date','k-red',"goTo('reports','rep','ret')")}
    </div>
    <div class="kpis" style="margin-top:12px">
-    ${kpi('Fully returned',byStatus('Fully Returned'),'Awaiting closure','k-teal',"goTo('reports','rep','ret')")}
+    ${kpi('Fully returned',byStatus('Fully Returned')+byStatus('Short Closed'),byStatus('Short Closed')?byStatus('Short Closed')+' closed short (nil at site)':'Awaiting closure','k-teal',"goTo('reports','rep','ret')")}
     ${kpi('Closed',byStatus('Closed'),'Verified and closed','k-teal',"goTo('reports','rep','ret')")}
     ${kpi('Unserviceable on return',N(sum(retDmg)),'Came back Need Repair or Scrap','k-red',"goTo('reports','rep','ret')")}
     ${kpi('Sites',[...new Set(list.map(i=>i.site||i.siteId))].filter(Boolean).length,'Distinct sites','k-sky',"goTo('reports','rep','ret')")}
@@ -279,7 +327,7 @@ function viewReturns(){
       oninput="FILTER.site=this.value;render();setTimeout(()=>{const e=document.getElementById('fsite');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},0)">
     ${br?'':`<select class="inp" onchange="FILTER.b=this.value;render()"><option value="">All branches</option>${BRANCHES.map(b=>`<option ${FILTER.b===b?'selected':''}>${b}</option>`).join('')}</select>`}
     <select class="inp" onchange="FILTER.c=this.value;render()"><option value="">All material types</option>${CATEGORIES.map(c=>`<option ${FILTER.c===c?'selected':''}>${c}</option>`).join('')}</select>
-    <select class="inp" onchange="FILTER.rs=this.value;render()"><option value="">All statuses</option>${['Pending Return','Partially Returned','Overdue','Fully Returned','Closed'].map(x=>`<option ${FILTER.rs===x?'selected':''}>${x}</option>`).join('')}</select>
+    <select class="inp" onchange="FILTER.rs=this.value;render()"><option value="">All statuses</option>${['Pending Return','Partially Returned','Overdue','Fully Returned','Short Closed','Closed'].map(x=>`<option ${FILTER.rs===x?'selected':''}>${x}</option>`).join('')}</select>
     <button class="btn ghost sm" onclick="FILTER={};render()">Clear</button><span style="flex:1"></span>
     <button class="btn ghost sm" onclick="exportReturns()">Export CSV</button></div>
    ${list.length?`<div class="panel"><div class="tbl-scroll"><table>
@@ -293,7 +341,7 @@ function viewReturns(){
         <td class="num" style="font-weight:600;color:${pendQty(i)?(over?'var(--red)':'var(--amber)'):'var(--teal)'}">${N(pendQty(i))}</td>
         <td class="mono">${i.expReturn?fmtD(i.expReturn):'—'}${over?`<small style="color:var(--red)">${days(i.expReturn)} d late</small>`:''}</td>
         <td><small>${esc(i.issuedTo||i.engineer||'—')}</small></td>
-        <td>${tag(st==='Fully Returned'||st==='Closed'?'Closed':st==='Overdue'?'Audit Rejected':'Partially Collected')} ${esc(st)}</td>
+        <td>${retTag(st)}${i.provRef?`<small>${esc(i.provRef)} · ${esc((issProv(i)||{}).status||'—')}</small>`:''}</td>
         <td>${pendQty(i)&&['Branch','Admin'].includes(ME.role)?`<button class="btn sm" onclick="recordReturn('${i.id}')">Record return</button>`:''}
             ${!pendQty(i)&&!i.closed&&['Branch','Audit','Admin'].includes(ME.role)?`<button class="btn ghost sm" onclick="closeReturn('${i.id}')">Close</button>`:''}
             <button class="btn ghost sm" onclick="retHistory('${i.id}')">History</button></td></tr>`;}).join('')}
@@ -442,10 +490,10 @@ function retHistory(id){
     <div><span>Status</span><b>${esc(retStatus(i))}</b></div>
    </div>
    <div class="section-h" style="margin-top:0">Material</div>
-   <div class="tbl-scroll"><table><thead><tr><th>Material</th><th class="num">Issued</th><th class="num">Returned</th><th class="num">Pending</th></tr></thead>
+   <div class="tbl-scroll"><table><thead><tr><th>Material</th><th class="num">Issued</th><th class="num">Returned</th><th class="num">Not coming back</th><th class="num">Pending</th></tr></thead>
     <tbody>${i.lines.map((l,ix)=>`<tr><td>${esc(l.desc)}</td><td class="num">${N(l.qty)}</td>
-      <td class="num">${N(lineReturned(i,ix))}</td>
-      <td class="num" style="font-weight:600">${N((+l.qty)-lineReturned(i,ix))}</td></tr>`).join('')}</tbody></table></div>
+      <td class="num">${N(lineReturned(i,ix))}</td><td class="num">${lineShort(i,ix)?N(lineShort(i,ix)):'—'}</td>
+      <td class="num" style="font-weight:600">${N(linePending(i,ix))}</td></tr>`).join('')}</tbody></table></div>
    <div class="section-h">Returns</div>
    ${issProv(i)?`<div class="hint" style="margin:0 0 10px">Returns are recorded on the return provision
      <a onclick="closeDlg();openProv('${i.provRef}')" style="cursor:pointer"><b>${esc(i.provRef)}</b></a> through Collection — action required.</div>`:''}
@@ -467,7 +515,7 @@ function exportReturns(){
      'Expected return','Responsible','Status','Unserviceable on return','Return condition','Landed in']))];
   DB.issues.filter(i=>!br||i.branch===br).forEach(i=>i.lines.forEach((l,ix)=>rows.push(csvRow(
     [i.id,i.dcNo||'',i.retRef||'',i.provRef||'',i.branch].concat(refCsvRow(i),
-    [i.customer||'',i.site||'',i.location||'',l.desc,l.qty,lineReturned(i,ix),(+l.qty)-lineReturned(i,ix),
+    [i.customer||'',i.site||'',i.location||'',l.desc,l.qty,lineReturned(i,ix),linePending(i,ix),
      i.date,i.expReturn||'',i.issuedTo||i.engineer||'',retStatus(i),
      issReturns(i).reduce((a,r)=>a+((r.lines[ix]||{}).damaged||0),0),
      [...new Set(issReturns(i).map(r=>(r.lines[ix]||{})).filter(x=>x.qty).map(x=>x.cond))].join(' / ')||'',
