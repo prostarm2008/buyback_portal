@@ -12,7 +12,7 @@ window.BB_CONFIG = {
      'local'         – everything stays in this browser. Use for offline testing / demos (demo accounts below).
      'powerautomate' – reads & writes go to the Power Automate HTTP flows below (SharePoint site "buyback").
                        Set this once flows BB-01 … BB-04 are imported and their URLs are pasted below. */
-  backend: 'local',
+  backend: 'powerautomate',
 
   /* Where the user list comes from (backend 'powerautomate')
      'sharepoint' – users.json in SharePoint "BB Files/Data", returned by flow BB-04 only after a correct
