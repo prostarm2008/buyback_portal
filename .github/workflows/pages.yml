@@ -69,6 +69,35 @@ jobs:
           mkdir -p _site
           cp -r index.html .nojekyll robots.txt css js assets tools templates _site/
           if [ -d docs ]; then cp -r docs _site/docs; fi
+
+      - name: Fill in the real flow addresses (from repository secrets, not from the source)
+        env:
+          BB_SNAPSHOT_URL: ${{ secrets.BB_SNAPSHOT_URL }}
+          BB_COMMIT_URL: ${{ secrets.BB_COMMIT_URL }}
+          BB_UPLOAD_URL: ${{ secrets.BB_UPLOAD_URL }}
+          BB_AUTH_URL: ${{ secrets.BB_AUTH_URL }}
+          BB_SHARED_KEY: ${{ secrets.BB_SHARED_KEY }}
+        run: |
+          node -e "
+          const fs=require('fs');
+          const f='_site/js/config.js';
+          let s=fs.readFileSync(f,'utf8');
+          const subs={
+            '__BB_SNAPSHOT_URL__': process.env.BB_SNAPSHOT_URL || '',
+            '__BB_COMMIT_URL__':   process.env.BB_COMMIT_URL   || '',
+            '__BB_UPLOAD_URL__':   process.env.BB_UPLOAD_URL   || '',
+            '__BB_AUTH_URL__':     process.env.BB_AUTH_URL     || '',
+            '__BB_SHARED_KEY__':   process.env.BB_SHARED_KEY   || '',
+          };
+          for (const [ph, val] of Object.entries(subs)) s = s.split(ph).join(val);
+          fs.writeFileSync(f, s);
+          const left=Object.keys(subs).filter(ph=>s.includes(ph));
+          const isLive=/backend:\s*'powerautomate'/.test(s);
+          if (left.length && isLive) { console.error('backend is \'powerautomate\' but these repository secrets are not set:', left.join(', ')); process.exit(1); }
+          if (left.length) console.log('backend is \'local\' — leaving', left.join(', '), 'blank (fine for local-only testing).');
+          console.log('config.js filled in for this build only — nothing written back to the repository.');
+          "
+
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
