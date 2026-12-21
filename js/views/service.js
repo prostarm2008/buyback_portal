@@ -159,7 +159,7 @@ function saveIssue(){
       items:lines.map((l,ix)=>{const sr=srcRows[ix]||{};
         return {id:uid('PI'),cat:sr.cat||'Other',cap:sr.cap||'',ah:sr.ah||'',make:sr.make||'',vdc:sr.vdc||'',
           code:sr.code||'',serial:sr.serial||iss.serial||'',uom:'Nos',remarks:'Replaced at site under '+iss.id,
-          qty:l.qty,collected:[]};}),
+          qty:l.qty,collected:[],issueLine:ix};}),
       log:[{t:stamp(),by:ME.id,txt:'Raised automatically against issue '+iss.id+' — '+N(qty)+
         ' unit(s) replaced at '+(iss.atmId||iss.siteId||'site')+' and due back.'},
         {t:stamp(),by:ME.id,txt:'Submitted — action required at '+iss.branch+'.'}]},iss);
@@ -184,8 +184,60 @@ function saveIssue(){
    Returns are partial, pending quantity is derived, status is derived.
    ============================================================ */
 const issQty=i=>i.lines.reduce((a,l)=>a+ +l.qty,0);
-const retQty=i=>(i.returns||[]).reduce((a,r)=>a+r.lines.reduce((x,l)=>x+ +l.qty,0),0);
-const retDmg=i=>(i.returns||[]).reduce((a,r)=>a+r.lines.reduce((x,l)=>x+ +(l.damaged||0),0),0);
+/* 2.0.3 — ONE record of what came back.
+   An issue raised with "return provision" has its own buyback provision (PO RETURN/ISS-…). The material
+   coming back is recorded on THAT provision through Collection — action required (Update collection →
+   Submit collection), exactly like any buyback collection. The issue's returned / pending figures are read
+   from the provision's submitted collections, so Pending returns and Collection can never disagree.
+   An issue without a return provision keeps its own Record return form. */
+const issProv=i=>i&&i.provRef?DB.provisions.find(p=>p.id===i.provRef):null;
+/* which issue line a provision line belongs to: stored from 2.0.3, by position for older provisions */
+const provLineIx=(p,it)=>it.issueLine!==undefined?+it.issueLine:(it.found?-1:p.items.filter(x=>!x.found).indexOf(it));
+function issReturns(i){
+  const p=issProv(i);
+  if(!p) return i.returns||[];
+  const out=[];
+  p.items.forEach(it=>{
+    const ix=provLineIx(p,it); if(ix<0||ix>=i.lines.length) return;
+    (it.collected||[]).filter(c=>!isDraftC(c)).forEach(c=>{
+      const lines=i.lines.map(()=>({qty:0}));
+      lines[ix]={qty:+c.qty,cond:c.cond,bucket:BUCKET_OF(c.cond),damaged:RET_UNSERVICEABLE.includes(c.cond)?+c.qty:0};
+      out.push({id:c.viaReturn||c.id,at:c.date,by:c.by,receiver:userName(c.by),remarks:c.remarks||'',
+        damageRemarks:RET_UNSERVICEABLE.includes(c.cond)?(c.remarks||''):'',lines,ts:c.submittedAt||c.date,provRef:p.id});
+    });
+  });
+  return out;
+}
+/* returns recorded on Pending returns before 2.0.3 are copied onto the provision as collected – no stock is
+   added again (it was booked when the return was recorded). Same result on every device, so nothing travels twice. */
+function syncIssueReturns(db){
+  let n=0;
+  (db.issues||[]).forEach(i=>{
+    const p=i.provRef?(db.provisions||[]).find(x=>x.id===i.provRef):null;
+    if(!p||!(i.returns||[]).length) return;
+    i.returns.forEach(r=>(r.lines||[]).forEach((x,ix)=>{
+      if(!x||!(+x.qty)) return;
+      const it=p.items.find(t=>t.issueLine!==undefined?+t.issueLine===ix:false)||p.items.filter(t=>!t.found)[ix];
+      if(!it) return;
+      it.collected=it.collected||[];
+      const cid='CL-'+r.id+'-'+ix;
+      if(it.collected.some(c=>c.id===cid)) return;
+      it.collected.push({id:cid,qty:+x.qty,date:r.at,cond:x.cond||RET_DEFAULT_COND,remarks:r.damageRemarks||r.remarks||('Site return '+r.id),
+        photo:'',by:r.by,draft:false,submittedAt:r.ts||r.at,submittedBy:r.by,viaReturn:r.id,stockBooked:true});
+      n++;
+    }));
+    if(['Action Required','Partially Collected','Submitted'].includes(p.status)){
+      const got=it=>(it.collected||[]).filter(c=>!isDraftC(c)).reduce((a,c)=>a+(+c.qty||0),0);
+      if(p.items.some(it=>got(it)>0)) p.status=p.items.every(it=>it.found||got(it)>=(+it.qty))?'Fully Collected':'Partially Collected';
+    }
+    p.log=p.log||[];
+    i.returns.forEach(r=>{ const txt='Site return '+r.id+' (recorded on Pending returns) counted as collection on this provision — stock was booked then.';
+      if(!p.log.some(l=>l.txt===txt)) p.log.push({t:r.ts||r.at,by:r.by,txt}); });
+  });
+  return n;
+}
+const retQty=i=>issReturns(i).reduce((a,r)=>a+r.lines.reduce((x,l)=>x+ +(l.qty||0),0),0);
+const retDmg=i=>issReturns(i).reduce((a,r)=>a+r.lines.reduce((x,l)=>x+ +(l.damaged||0),0),0);
 const pendQty=i=>Math.max(0,issQty(i)-retQty(i));
 function retStatus(i){
   if(i.closed) return 'Closed';
@@ -195,7 +247,7 @@ function retStatus(i){
   return r?'Partially Returned':'Pending Return';
 }
 const lineIssued=(i,ix)=>+i.lines[ix].qty;
-const lineReturned=(i,ix)=>(i.returns||[]).reduce((a,r)=>a+((r.lines[ix]||{}).qty||0),0);
+const lineReturned=(i,ix)=>issReturns(i).reduce((a,r)=>a+(+((r.lines[ix]||{}).qty)||0),0);
 
 function viewReturns(){
   const br=['Admin','Audit'].includes(ME.role)?null:ME.branch;
@@ -242,11 +294,21 @@ function viewReturns(){
         <td class="mono">${i.expReturn?fmtD(i.expReturn):'—'}${over?`<small style="color:var(--red)">${days(i.expReturn)} d late</small>`:''}</td>
         <td><small>${esc(i.issuedTo||i.engineer||'—')}</small></td>
         <td>${tag(st==='Fully Returned'||st==='Closed'?'Closed':st==='Overdue'?'Audit Rejected':'Partially Collected')} ${esc(st)}</td>
-        <td>${pendQty(i)&&['Branch','Admin'].includes(ME.role)?`<button class="btn sm" onclick="returnForm('${i.id}')">Record return</button>`:''}
+        <td>${pendQty(i)&&['Branch','Admin'].includes(ME.role)?`<button class="btn sm" onclick="recordReturn('${i.id}')">Record return</button>`:''}
             ${!pendQty(i)&&!i.closed&&['Branch','Audit','Admin'].includes(ME.role)?`<button class="btn ghost sm" onclick="closeReturn('${i.id}')">Close</button>`:''}
             <button class="btn ghost sm" onclick="retHistory('${i.id}')">History</button></td></tr>`;}).join('')}
      </tbody></table></div></div>`
      :`<div class="panel">${emptyBox('Nothing issued yet','Issue reusable material to a site from Service stock & re-issue.')}</div>`}`;
+}
+/* the material is recorded where every collection is recorded: the return provision's Update collection page */
+function recordReturn(id){
+  const i=DB.issues.find(x=>x.id===id); if(!i) return;
+  const p=issProv(i);
+  if(!p) return returnForm(id);                       // issued without a return provision – its own form, as before
+  if(!['Action Required','Partially Collected','Submitted'].includes(p.status))
+    return toast('Already collected',p.id+' is '+p.status+'. Open it from Buyback provisions to see what came back.');
+  go('collect'); openProv(p.id);
+  toast('Record the return here','Update collection on each line, then press Submit collection — Pending returns follows automatically.');
 }
 function returnForm(id){
   const i=DB.issues.find(x=>x.id===id); if(!i) return;
@@ -385,9 +447,11 @@ function retHistory(id){
       <td class="num">${N(lineReturned(i,ix))}</td>
       <td class="num" style="font-weight:600">${N((+l.qty)-lineReturned(i,ix))}</td></tr>`).join('')}</tbody></table></div>
    <div class="section-h">Returns</div>
-   ${(i.returns||[]).length?`<div class="tbl-scroll"><table>
+   ${issProv(i)?`<div class="hint" style="margin:0 0 10px">Returns are recorded on the return provision
+     <a onclick="closeDlg();openProv('${i.provRef}')" style="cursor:pointer"><b>${esc(i.provRef)}</b></a> through Collection — action required.</div>`:''}
+   ${issReturns(i).length?`<div class="tbl-scroll"><table>
      <thead><tr><th>Return ref</th><th>Date</th><th class="num">Qty</th><th class="num">Unserviceable</th><th>Condition</th><th>Landed in</th><th>Damage remarks</th><th>Received by</th></tr></thead>
-     <tbody>${i.returns.map(r=>`<tr><td><b>${r.id}</b></td><td class="mono">${fmtD(r.at)}</td>
+     <tbody>${issReturns(i).map(r=>`<tr><td><b>${r.id}</b></td><td class="mono">${fmtD(r.at)}</td>
        <td class="num">${N(r.lines.reduce((a,x)=>a+ +x.qty,0))}</td>
        <td class="num">${N(r.lines.reduce((a,x)=>a+ +(x.damaged||0),0))}</td>
        <td><small>${[...new Set(r.lines.filter(x=>x.qty).map(x=>x.cond))].join(', ')}</small></td>
@@ -405,9 +469,9 @@ function exportReturns(){
     [i.id,i.dcNo||'',i.retRef||'',i.provRef||'',i.branch].concat(refCsvRow(i),
     [i.customer||'',i.site||'',i.location||'',l.desc,l.qty,lineReturned(i,ix),(+l.qty)-lineReturned(i,ix),
      i.date,i.expReturn||'',i.issuedTo||i.engineer||'',retStatus(i),
-     (i.returns||[]).reduce((a,r)=>a+((r.lines[ix]||{}).damaged||0),0),
-     [...new Set((i.returns||[]).map(r=>(r.lines[ix]||{})).filter(x=>x.qty).map(x=>x.cond))].join(' / ')||'',
-     [...new Set((i.returns||[]).map(r=>(r.lines[ix]||{})).filter(x=>x.qty)
+     issReturns(i).reduce((a,r)=>a+((r.lines[ix]||{}).damaged||0),0),
+     [...new Set(issReturns(i).map(r=>(r.lines[ix]||{})).filter(x=>x.qty).map(x=>x.cond))].join(' / ')||'',
+     [...new Set(issReturns(i).map(r=>(r.lines[ix]||{})).filter(x=>x.qty)
         .map(x=>x.bucket||BUCKET_OF(x.cond)))].join(' / ')||''])))));
   dl('pending_returns_'+today()+'.csv',rows.join('\n'));
 }

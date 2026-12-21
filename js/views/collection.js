@@ -151,6 +151,8 @@ function submitCollection(pid){
     c.draft=false; c.submittedAt=stamp(); c.submittedBy=ME.id;
   }));
   p.status=p.items.every(x=>itemColl(x)>=(+x.qty))?'Fully Collected':'Partially Collected';
+  if(p.issueRef){ const iss=DB.issues.find(x=>x.id===p.issueRef);
+    if(iss) logSys('Return against issue '+iss.id+' recorded through collection on '+p.id+' — '+N(q)+' unit(s). Pending now '+N(pendQty(iss))+'.'); }
   logP(p,'Collection submitted — '+n+' entr'+(n>1?'ies':'y')+', '+N(q)+' unit(s): '+
     Object.entries(mix).map(([k,v])=>k+' '+N(v)).join(', ')+'. '+
     (toStock?N(toStock)+' to branch stock. ':'')+(toTrce?N(toTrce)+' awaiting TRCE handover.':'')+

@@ -45,7 +45,7 @@ function reportRows(t){
     r:DB.issues.filter(i=>['Admin','Audit'].includes(ME.role)||i.branch===ME.branch).flatMap(i=>i.lines.map((l,ix)=>
       [i.id,i.dcNo||'',i.retRef||'',i.branch].concat(refCsvRow(i),[i.site||i.siteId||'',l.desc,l.qty,lineReturned(i,ix),(+l.qty)-lineReturned(i,ix),
        i.date,i.expReturn||'',i.issuedTo||i.engineer||'',retStatus(i),
-       (i.returns||[]).reduce((a,r)=>a+((r.lines[ix]||{}).damaged||0),0)])))};
+       issReturns(i).reduce((a,r)=>a+((r.lines[ix]||{}).damaged||0),0)])))};
   if(t==='recon') return {h:['Transfer','From','To'].concat(refCsvHead,['Material','Type','Transferred','Received','Not received',
       'Receipt remarks','Damaged','Usable','Condition','Damage remarks','Received by','Received on','Outcome','Status']),
     r:DB.transfers.filter(inScopeTrf).filter(x=>x.receipt).flatMap(x=>x.lines.map(l=>[x.id,x.fromBranch,x.toBranch].concat(refCsvRow(l),[

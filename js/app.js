@@ -198,6 +198,7 @@ BB.on('change',ev=>{
   if(!ME||!DB) return;
   if(!ev||ev.action!=='remote') return;
   if(Array.isArray(DB.branches)&&DB.branches.length) setBranches(DB.branches);   // a branch added by the administrator
+  if(typeof syncIssueReturns==='function') syncIssueReturns(DB);                  // a return recorded by a portal not yet updated
   const a=document.activeElement, v=document.getElementById('view');
   const busy=document.getElementById('dlg').open||VIEW_DIRTY||(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&v.contains(a));
   if(busy){ showNewData(); return; }
