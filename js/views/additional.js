@@ -278,7 +278,8 @@ function addlBulkForm(){
     <button class="btn amber" id="ab_go" onclick="addlBulkImport()" disabled>Import</button>`);
 }
 
-function addlTemplate(){
+function addlTemplate(){ xlsxTemplate('Additional_Material_Bulk_Upload_Template.xlsx',addlTemplateCsv); }
+function addlTemplateCsv(){
   const me=ME.role==='Branch'?ME:(USERS.find(u=>u.role==='Branch')||ME);
   const rows=[ADDL_COLS,
    ['PRO2231144','KN6065','S1BKN0142','0006363','TKT-55120',
@@ -298,16 +299,17 @@ async function addlBulkRead(el){
   const f=el.files&&el.files[0]; if(!f) return;
   const out=document.getElementById('ab_out'), go=document.getElementById('ab_go');
   try{
-    let objs=null;
+    let objs=null, emptyHdr=false;
     if(/\.csv$/i.test(f.name)) objs=addlRowsToObjects(parseCSVRows(await f.text()));
     else{
       if(typeof XLSX==='undefined') throw new Error('Excel reader unavailable — save the sheet as CSV and try again');
       const wb=XLSX.read(new Uint8Array(await f.arrayBuffer()),{type:'array',cellDates:true});
       for(const n of wb.SheetNames){
         const rows=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:'',blankrows:true,raw:false,dateNF:'yyyy-mm-dd'});
-        const o=addlRowsToObjects(rows); if(o&&o.length){ objs=o; break; }
+        const o=addlRowsToObjects(rows); if(o&&o.length){ objs=o; break; } if(o) emptyHdr=true;
       }
     }
+    if(!objs&&emptyHdr) throw new Error('The template has no material rows yet — fill one row per material line from row 5 down, then choose the file again.');
     if(!objs) throw new Error('No sheet in this file has an additional-material header row — it must carry '+
       'UID Number, Customer Name, Branch, Category, Quantity and Physical Condition. Use the blank template.');
     const {groups,dups,probs}=groupAddl(objs);

@@ -209,7 +209,14 @@ function bulkForm(){
    `<button class="btn ghost" onclick="closeDlg()">Cancel</button>
     <button class="btn teal" id="bk_go" onclick="bulkImport()" disabled>Import</button>`);
 }
-function bulkTemplate(){
+/* the Excel template (templates/ in the published site): dropdowns, instructions, no sample rows to import by mistake */
+function xlsxTemplate(file,fallback){
+  if(location.protocol==='file:'){ fallback(); return; }
+  const a=document.createElement('a'); a.href='templates/'+file; a.download=file;
+  document.body.appendChild(a); a.click(); setTimeout(()=>a.remove(),500);
+}
+function bulkTemplate(){ xlsxTemplate('Buyback_Provision_Bulk_Upload_Template.xlsx',bulkTemplateCsv); }
+function bulkTemplateCsv(){
   /* the sample rows carry a manager this user is actually allowed to upload for */
   const me=['Project','ProjectHead'].includes(ME.role)?ME:(USERS.find(u=>u.role==='Project')||ME);
   const rows=[BULK_COLS,
@@ -227,16 +234,17 @@ async function bulkRead(el){
   const f=el.files&&el.files[0]; if(!f) return;
   const out=document.getElementById('bk_out'), go=document.getElementById('bk_go');
   try{
-    let objs=null;
+    let objs=null, emptyHdr=false;
     if(/\.csv$/i.test(f.name)) objs=rowsToObjects(parseCSVRows(await f.text()));
     else{
       if(typeof XLSX==='undefined') throw new Error('Excel reader unavailable — save the sheet as CSV and try again');
       const wb=XLSX.read(new Uint8Array(await f.arrayBuffer()),{type:'array',cellDates:true});
       for(const n of wb.SheetNames){
         const rows=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:'',blankrows:true,raw:false,dateNF:'yyyy-mm-dd'});
-        const o=rowsToObjects(rows); if(o&&o.length){ objs=o; break; }
+        const o=rowsToObjects(rows); if(o&&o.length){ objs=o; break; } if(o) emptyHdr=true;
       }
     }
+    if(!objs&&emptyHdr) throw new Error('The template has no material rows yet — fill one row per material line from row 5 down, then choose the file again.');
     if(!objs) throw new Error('No sheet in this file has a provision header row — it must carry '+
       'UID Number, Customer Name, Branch, Category and Quantity. Use the blank template.');
     const {groups,dups,probs}=groupBulk(objs);
