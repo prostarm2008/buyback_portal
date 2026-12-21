@@ -12,7 +12,7 @@ window.BB_CONFIG = {
      'local'         – everything stays in this browser. Use for offline testing / demos (demo accounts below).
      'powerautomate' – reads & writes go to the Power Automate HTTP flows below (SharePoint site "buyback").
                        Set this once flows BB-01 … BB-04 are imported and their URLs are pasted below. */
-  backend: 'powerautomate',
+  backend: 'local',
 
   /* Where the user list comes from (backend 'powerautomate')
      'sharepoint' – users.json in SharePoint "BB Files/Data", returned by flow BB-04 only after a correct
@@ -21,12 +21,15 @@ window.BB_CONFIG = {
   usersFrom: 'sharepoint',
 
   powerAutomate: {
-    // >>> PASTE HERE the HTTP URL of each flow (Power Automate → flow → trigger "manual" → HTTP URL)
-    snapshotUrl: 'https://default000090a2d8654861ba6937e8e47451.72.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/04/workflows/eba0b575686e491ab4e7611681e342b8/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=Gxbb2vDeJF3uq6-OOxCydtGAuCKXrIrMuLcd0vaOgRE',   // BB-01  Read snapshot + change sets
-    commitUrl: 'https://default000090a2d8654861ba6937e8e47451.72.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/05/workflows/24ff328205fc4351b07c485ad736f54b/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=3PMv6iyy2308TPapULhOrMhH2QvVztMd5acwHwIA-3U',     // BB-02  Save a change set (also sends the Outlook e-mails) and publish the snapshot
-    uploadUrl: 'https://default000090a2d8654861ba6937e8e47451.72.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/04/workflows/a6a41b2221cb486681862c65fe64e142/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=SK31nT0QMBHKOhP-zKWeSgVB73dtc9ibckjcEscly9g',     // BB-03  Upload a photo to the SharePoint library "BB Files/Photos"
-    authUrl: 'https://default000090a2d8654861ba6937e8e47451.72.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/10/workflows/0870dcdc75fb4f268c216729627d2134/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=w4s7bthoVEJmr9aw1pwbXsdfp3QKEZrTeQyOmUWrRLw',       // BB-04  Sign-in, change password, password reset (SharePoint list BB_Credentials)
-    sharedKey: 'bb-08934ff7ae78bb799f30260f1da742fd',   // sent as header x-bb-key; each flow rejects calls without it
+    // Do NOT paste the real flow URLs/key here. These placeholders are swapped for the
+    // real values at publish time by .github/workflows/pages.yml, from GitHub's own
+    // encrypted Actions secrets — so the real addresses never sit in the committed
+    // source or the git history, only in the final published page.
+    snapshotUrl: '__BB_SNAPSHOT_URL__',   // BB-01  Read snapshot + change sets
+    commitUrl: '__BB_COMMIT_URL__',       // BB-02  Save a change set (also sends the Outlook e-mails) and publish the snapshot
+    uploadUrl: '__BB_UPLOAD_URL__',       // BB-03  Upload a photo to the SharePoint library "BB Files/Photos"
+    authUrl: '__BB_AUTH_URL__',           // BB-04  Sign-in, change password, password reset (SharePoint list BB_Credentials)
+    sharedKey: '__BB_SHARED_KEY__',       // sent as header x-bb-key; each flow rejects calls without it
     timeoutMs: 30000,
     // Every flow call costs Power Automate actions (daily limit of the flow owner). The portal reads others'
     // changes only from the visible tab while it is in use – raise these if the flows are slowed down.
