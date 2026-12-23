@@ -343,7 +343,9 @@ function viewReturns(){
         <td><small>${esc(i.issuedTo||i.engineer||'—')}</small></td>
         <td>${retTag(st)}${i.provRef?`<small>${esc(i.provRef)} · ${esc((issProv(i)||{}).status||'—')}</small>`:''}</td>
         <td>${pendQty(i)&&['Branch','Admin'].includes(ME.role)?`<button class="btn sm" onclick="recordReturn('${i.id}')">Record return</button>`:''}
-            ${!pendQty(i)&&!i.closed&&['Branch','Audit','Admin'].includes(ME.role)?`<button class="btn ghost sm" onclick="closeReturn('${i.id}')">Close</button>`:''}
+            ${!pendQty(i)&&!i.closed&&!issProv(i)?(finCanAct()?`<button class="btn ghost sm" onclick="finCheck('Return','${i.id}')">Finance check</button>`
+              :finQ(i)&&finOwner('Return',i)?`<button class="btn amber sm" onclick="finReplyForm('Return','${i.id}')">Answer query</button>`:'<small class="muted">with finance</small>')
+              :!pendQty(i)&&issProv(i)&&issProv(i).status!=='Closed'?`<small class="muted">closes with ${esc(i.provRef)} at finance</small>`:''}
             <button class="btn ghost sm" onclick="retHistory('${i.id}')">History</button></td></tr>`;}).join('')}
      </tbody></table></div></div>`
      :`<div class="panel">${emptyBox('Nothing issued yet','Issue reusable material to a site from Service stock & re-issue.')}</div>`}`;
@@ -468,8 +470,9 @@ function saveReturn(id){
   toast('Return recorded',N(Q)+' back — '+where+(D?' · '+N(D)+' unserviceable':'')+
     ' · '+N(pendQty(i))+' still pending.');
 }
-function closeReturn(id){
+function closeReturn(id){                     // 2.0.5: kept for old links – closing is the finance check now
   const i=DB.issues.find(x=>x.id===id); if(!i) return;
+  if(!i.closed&&!pendQty(i)) return finCanAct()?finCheck('Return',id):toast('With finance','HO Finance Audit closes this after checking it.');
   if(pendQty(i)) return toast('Still pending',N(pendQty(i))+' unit(s) have not come back.');
   i.closed=true; i.closedAt=today(); i.closedBy=ME.id;
   logSys('Return provision '+(i.retRef||i.id)+' closed — fully returned and verified.');

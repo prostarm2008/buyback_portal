@@ -21,7 +21,9 @@ const BP_TRANS=[
   ['Provision','Action Required','Record collection (held as draft)','Branch team','Quantity and physical condition per entry; photo optional','Collection — action required'],
   ['Provision','Action Required, Partially Collected','Line found at site / Nothing at site','Branch team','What was found and which line it replaces / reason for the nil','Collection — action required'],
   ['Provision','Draft entries','Submit collection → Partially or Fully Collected','Branch team','—  (stock is booked here; every line collected or declared nil closes the collection)','Collection — action required'],
-  ['Provision','Fully Collected','Audit approve → Closed','HO Finance Audit','Audit scope, date, physical count','Audit management'],
+  ['Provision','Fully Collected','Finance check → Approve & close (Closed)','HO Finance Audit','Finance remarks (mandatory); one by one or several selected with the same remarks','Finance check & closure'],
+  ['Provision','Fully Collected','Finance check → Raise query','HO Finance Audit','Query text; the branch is e-mailed','Finance check & closure'],
+  ['Provision, scrap, site return','Query with branch','Answer the finance query → back to finance','Branch team (HO TRCE for HO scrap)','Answer text; corrections made on the record first','Request tracking / the record'],
   ['Stock (collected)','Faulty, Unsegregated','Handover to TRCE (transfer B2T)','Branch team','Destination (Branch or HO TRCE), mode of despatch, docket for couriers','Handover to TRCE'],
   ['Transfer','Draft','Dispatch','Sender','Mode of despatch; docket number for a courier','Transfer management'],
   ['Transfer','Dispatched, In Transit','Record receipt → Accepted or Rejected','Receiver','Received quantity per line; damage details when damaged','Transfer management / TRCE'],
@@ -31,10 +33,11 @@ const BP_TRANS=[
   ['HO repaired handover','Pending','Confirm receipt / Return to bench','HO TRCE','Receiver, date','Repair management'],
   ['Issue to site','—','Issue serviceable material (return provision ticked)','Branch team, HO TRCE','Customer, DC number, issue quantity; return provision raised automatically','Service stock & re-issue'],
   ['Issue to site','Pending Return, Partially Returned','Record return → opens Update collection on its return provision','Branch team','As for any collection; Pending returns follows the provision','Pending returns'],
-  ['Issue to site','Fully Returned, Short Closed','Close (or closes by itself when audit closes the provision)','Branch team, HO Finance Audit','—','Pending returns'],
+  ['Issue to site','Fully Returned, Short Closed','Closes with its return provision at the finance check; an older return without one → Finance check','HO Finance Audit','Finance remarks','Finance check & closure'],
   ['Scrap disposal','—','Request vendor pickup','Branch team, HO TRCE','Scrap stock line and quantity','Scrap management'],
-  ['Scrap disposal','Pickup Requested → Vendor Accepted → Finance Verified','Update → Closed','Branch team / HO TRCE, then HO Finance Audit','Vendor, invoice, value, payment status','Scrap management'],
-  ['Audit','—','Record an audit','HO Finance Audit','Scope, branch, date, physical count, outcome','Audit management']
+  ['Scrap disposal','Pickup Requested → Vendor Pickup → Vendor Accepted','Update','Branch team / HO TRCE','Vendor, pickup date, weight, certificate, invoice, value','Scrap management'],
+  ['Scrap disposal','Vendor Accepted','Finance check → Approve & close, or query','HO Finance Audit','Value, invoice, payment; finance remarks','Finance check & closure'],
+  ['Audit','—','Record an inventory audit (count only — closes nothing)','HO Finance Audit','Scope, branch, date, physical count, outcome','Audit management']
 ];
 
 function bpArchSVG(){
@@ -79,7 +82,7 @@ function bpArchSVG(){
 }
 function bpLifeSVG(){
   const st=[['Provision','Project team'],['Collection','Branch team'],['Handover','Branch → TRCE'],['Segregation','Branch / HO TRCE'],
-    ['Repair','TRCE bench'],['Service stock','Branch'],['Re-issue to site','Branch'],['Return','Branch'],['Audit / close','HO Finance Audit']];
+    ['Repair','TRCE bench'],['Service stock','Branch'],['Re-issue to site','Branch'],['Return','Branch'],['Finance closure','HO Finance Audit']];
   const w=104, gap=6;
   return `<svg class="bp-svg" viewBox="0 0 1000 172" role="img" aria-label="Material lifecycle">
    <defs><marker id="bpah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="bp-ahp"/></marker></defs>
@@ -105,7 +108,7 @@ function bpErSVG(){
   </svg>`;
 }
 const BP_FIELDS={
-  provisions:'id BBP-yyyy-USER-nnnn · status · customer · site · branch · region · po · poDate · projectId · pm · expDate · uidNo · siteId · atmId · caseNo · ticket · issueRef · items[ cat · cap · ah · make · vdc · qty · collected[ qty · date · cond · photo · draft ] · nil · found · issueLine ] · log[]',
+  provisions:'id BBP-yyyy-USER-nnnn · status · customer · site · branch · region · po · poDate · projectId · pm · expDate · uidNo · siteId · atmId · caseNo · ticket · issueRef · fin{ status · remarks · by · at · query · history } · items[ cat · cap · ah · make · vdc · qty · collected[ qty · date · cond · photo · draft ] · nil · found · issueLine ] · log[]',
   additional:'id AC-… · branch · customer · site · lines collected without a provision · photos',
   stock:'id · cat · cap · ah · make · vdc · qty · cond · bucket · targetBucket · locType · branch · status · srcKind · srcRef · serial · reference identifiers',
   transfers:'id TRF-yyyy-USER-nnnnn · type · fromLoc · fromBranch · toLoc · toBranch · status · provRefs · dispatch{ date · courier · docket · packages · photos } · lines[ qtySent … ] · receipt · log[]',
@@ -220,11 +223,11 @@ every release:
    </div>
    ${sec(9,'Audit trail, notifications and security','',`<div class="grid g3">
      <div><b>Audit trail</b><p class="bp-p">Every save is an append-only change set carrying who, when, which portal step (act) and the full records changed. Each record keeps its own log (raised, collected, submitted, handed over, received, closed). The connection panel lists the saves; BB_ChangeSets is the permanent history and can be exported.</p></div>
-     <div><b>Notifications</b><p class="bp-p">Workflow steps queue e-mails inside the change set (to the branch on a new provision, TRCE on a handover, audit on a complete collection, the receiver of a transfer). BB-02 sends them through Outlook after saving — at most 25 per save — and marks them SENT.</p></div>
+     <div><b>Notifications</b><p class="bp-p">Workflow steps queue e-mails inside the change set (to the branch on a new provision, TRCE on a handover, audit on a complete collection, the branch on a finance query and finance on its answer, the receiver of a transfer). BB-02 sends them through Outlook after saving — at most 25 per save — and marks them SENT.</p></div>
      <div><b>Security</b><p class="bp-p">Flow addresses and the shared key live only in GitHub secrets and are filled in at publish. Passwords never leave the browser — only SHA-256 hashes; 5 wrong tries lock for 15 minutes; session codes expire after 12 h. BB-02 refuses any change outside the role (409). Data folder closed to everyone but the flow account.</p></div></div>`)}
    <div class="grid g2 bp-two">
    ${sec(10,'Roadmap','',[
-       ['Now','Live on SharePoint','Provision → collection → TRCE → repair → re-issue → return → scrap → audit, one record per step, Pending returns driven by the return provision.'],
+       ['Now','Live on SharePoint','Provision → collection → TRCE → repair → re-issue → return → scrap → finance check & closure with remarks, one record per step, Pending returns driven by the return provision.'],
        ['Next','Reporting','Turn on BB-05 Mirror; Power BI pack on collections, variance, TRCE turnaround, scrap value and returns ageing.'],
        ['Next','Integrity page','Rules checked across records (stock never negative, collection vs stock, returns vs provisions) with the exceptions listed for HO.'],
        ['Later','Mobile capture','Installable app shell, barcode / QR scan of serial numbers at collection and receipt.'],

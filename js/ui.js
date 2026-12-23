@@ -29,6 +29,7 @@ const PAGES={
   returns:{t:'Pending returns',          roles:['Branch','Audit','Admin']},
   scrap  :{t:'Scrap management',         roles:['Branch','HOTRCE','Audit','Admin']},
   /* 6 — verification and reporting */
+  fin    :{t:'Finance check & closure',  roles:['Audit','Admin']},
   audit  :{t:'Audit management',         roles:['Audit','Admin']},
   reports:{t:'Reports',                  roles:['ProjectHead','Project','Branch','BranchTRCE','HOTRCE','Audit','Admin']},
   flow   :{t:'Flow test & handover',     roles:['ProjectHead','Project','Branch','BranchTRCE','HOTRCE','Audit','Admin']},
@@ -56,12 +57,13 @@ const RICON={
   chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   clip:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>',
   db:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
-  map:'<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>'
+  map:'<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+  fin:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h3"/><path d="M11.5 16l2 2 3.5-4"/>'
 };
 const svg=(n,c='')=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="${c}">${RICON[n]||''}</svg>`;
 const PAGE_ICON={dash:'home',track:'flag',prov:'list',collect:'collect',addl:'plus',binv:'box',opening:'layers',
   handover:'swap',transfers:'truck',trce:'wrench',hotrce:'factory',repair:'kan',service:'store',returns:'ret',
-  scrap:'trash',audit:'shield',reports:'chart',flow:'clip',admin:'db',blueprint:'map'};
+  scrap:'trash',fin:'fin',audit:'shield',reports:'chart',flow:'clip',admin:'db',blueprint:'map'};
 /* The rail groups the chain under headings. A heading belongs to the pages
    inside the stage, so a role that sees only part of the chain still gets the
    right label over the pages it does see. */
@@ -74,7 +76,7 @@ const NAV_GROUPS=[
   {label:'Movement',                  pages:['handover','transfers']},
   {label:'TRCE and repair',           pages:['trce','hotrce','repair']},
   {label:'Re-issue and disposal',     pages:['service','returns','scrap']},
-  {label:'Verification and reports',  pages:['audit','reports','flow']},
+  {label:'Verification and reports',  pages:['fin','audit','reports','flow']},
   {label:'Administration',            pages:['admin','blueprint']}
 ];
 const navGroupOf=k=>{const g=NAV_GROUPS.find(x=>x.pages.indexOf(k)>=0);return g?g.label:null;};
@@ -90,7 +92,7 @@ function counts(){
   c.repair=DB.repairs.filter(r=>repScope(r)&&!['Reusable','Closed'].includes(r.status)).length;
   c.service=inb('BranchService');
   c.scrap=DB.scraps.filter(s=>(ME.role!=='Branch'||s.branch===ME.branch)&&s.status!=='Closed').length;
-  c.audit=DB.provisions.filter(p=>p.status==='Fully Collected').length;
+  c.fin=['Audit','Admin'].includes(ME.role)?finQueue().filter(x=>!finQ(x.o)).length:0;
   c.flow=DB.provisions.filter(p=>p.status==='Draft'&&(ME.role==='Admin'||p.pmId===ME.id)).length;
   c.returns=DB.issues.filter(i=>(ME.role==='Admin'||ME.role==='Audit'||i.branch===ME.branch)&&
     ['Pending Return','Partially Returned','Overdue'].includes(retStatus(i))).length;
@@ -147,7 +149,7 @@ function render(){
   document.getElementById('pgTitle').textContent=PAGES[PAGE].t;
   v.innerHTML=({returns:viewReturns,handover:viewHandover,track:viewTrack,flow:viewFlow,dash:viewDash,prov:viewProvList,collect:viewCollect,addl:viewAddl,binv:viewBranchInv,opening:viewOpening,
     transfers:viewTransfers,trce:viewTRCE,repair:viewRepair,hotrce:viewHOTRCE,service:viewService,
-    scrap:viewScrap,audit:viewAudit,reports:viewReports,admin:viewAdmin,blueprint:viewBlueprint}[PAGE]||viewDash)();
+    scrap:viewScrap,fin:viewFinance,audit:viewAudit,reports:viewReports,admin:viewAdmin,blueprint:viewBlueprint}[PAGE]||viewDash)();
 }
 const openProv=id=>{OPEN={kind:'prov',id};render();window.scrollTo(0,0);};
 const openTrf=id=>{OPEN={kind:'trf',id};render();window.scrollTo(0,0);};
@@ -307,9 +309,11 @@ function routeOf(p){
     backT.length?(backT.some(t=>t.status==='Accepted')?'returned':'in transit'):(straight?'direct from collection':'Not needed yet'),
     backT.some(t=>t.status==='Accepted')?'done':backT.length?'cur':(straight&&!everNeededTRCE?'done':'skip'),'var(--c-branch)',
     {name:bUser.name,role:'branch team'},'Receive reusable into service stock and scrap into scrap stock'));
-  nodes.push(node('audit','Audit',p.status==='Closed'?'verified':collDone?'pending':'Not needed yet',
+  const fq=finQ(p);
+  nodes.push(node('audit','Finance',p.status==='Closed'?(p.fin&&p.fin.status==='Approved'?'approved':'verified'):fq?'query with branch':collDone?'awaiting check':'Not needed yet',
     p.status==='Closed'?'done':(collDone?'cur':'skip'),'var(--c-done)',
-    {name:aUser.name,role:'HO finance audit'},'Verify the inventory and approve closure'));
+    fq?{name:bUser.name,role:'branch team'}:{name:aUser.name,role:'HO finance audit'},
+    fq?'Answer the finance query':'Finance check — approve & close with remarks, or query'));
   nodes.push(node('close','Closure',p.status==='Closed'?fmtD(p.provDate):'',p.status==='Closed'?'done':'skip',
     'var(--c-done)',{name:aUser.name,role:'HO finance audit'},'Case closed'));
   /* exactly one current node: the first that is cur, everything after stays pending */
@@ -328,7 +332,7 @@ function routeHTML(p,mini){
 function nextAction(p){
   const n=routeOf(p).find(x=>x.st==='cur');
   if(!n) return {text:'Nothing pending',who:'',role:''};
-  return {text:n.next,who:n.who.name||'unassigned',role:n.who.role,stage:n.lb};
+  return {text:n.next,who:n.who.name||'unassigned',role:n.who.role,stage:n.lb,k:n.k};
 }
 /* priority and SLA, derived from the expected collection date */
 function slaOf(p){
@@ -404,8 +408,10 @@ function scrapNext(sc,u){
 /* every open record whose next step belongs to the signed-in user */
 function needsMyAction(){
   const out=[];
-  DB.provisions.filter(scopeProv).filter(p=>p.status!=='Closed').forEach(p=>{
-    const n=provNextFull(p); if(n.mine&&n.label)
+  /* a provision finance has closed can still have material moving (handover, TRCE) – it stays listed until that is done */
+  DB.provisions.filter(scopeProv).filter(p=>p.status!=='Closed'||routeOf(p).some(x=>x.st==='cur')).forEach(p=>{
+    const n=provNextFull(p); if(n.k==='audit') return;               // the finance step is listed below, once
+    if(n.mine&&n.label)
       out.push({kind:'Provision',id:p.id,title:p.id+', '+p.customer,
         sub:(p.items.length?matDesc(p.items[0])+(p.items.length>1?' +'+(p.items.length-1)+' more':''):'no line items'),
         next:(p.issueRef&&COLLECT_OPEN.includes(p.status)?'Record the return from site — against '+p.issueRef:n.label),
@@ -448,12 +454,22 @@ function needsMyAction(){
       ref:refLine(i),extra:st==='Overdue'?days(i.expReturn)+' d late':''});
   });
   DB.scraps.forEach(sc=>{
+    if(['Vendor Accepted','Finance Verified'].includes(sc.status)) return;   // finance step listed below
     const n=scrapNext(sc); if(n.mine&&n.label)
       out.push({kind:'Scrap',id:sc.id,title:sc.id+', scrap disposal',
         sub:sc.branch+' · '+N(sc.lines.reduce((a,l)=>a+ +l.qty,0))+' unit(s)',next:n.label,who:n.who,chip:sc.status,
         open:"go('scrap')",route:'',obj:sc,branch:sc.branch,
         qty:sc.lines.reduce((a,l)=>a+ +l.qty,0),ref:refLine(sc),extra:''});
   });
+  /* finance: every finished transaction for HO Finance Audit; a query for the record's owner */
+  if(['Audit','Admin'].includes(ME.role)) finQueue().filter(x=>!finQ(x.o)).forEach(x=>out.push({kind:'Finance',id:x.id,
+    title:x.id+', '+FIN_KINDS[x.k].lb.toLowerCase(),sub:x.branch+' · '+x.who,next:'Finance check — approve & close, or query',
+    who:'HO finance audit',chip:x.o.status||'Fully Returned',open:"finCheck('"+x.k+"','"+x.id+"')",route:x.k==='Provision'?routeHTML(x.o,true):'',
+    obj:x.o,branch:x.branch,qty:finQty(x.k,x.o),ref:refLine(x.o),extra:''}));
+  finMyQueries().forEach(x=>out.push({kind:'Finance query',id:x.id,title:x.id+', '+FIN_KINDS[x.k].lb.toLowerCase(),
+    sub:'“'+finQ(x.o).txt+'” — '+userName(finQ(x.o).by),next:'Answer the finance query',who:'Branch team, '+x.branch,
+    chip:'Audit Rejected',open:"finReplyForm('"+x.k+"','"+x.id+"')",route:'',obj:x.o,branch:x.branch,qty:finQty(x.k,x.o),
+    sla:{prio:'P1',cls:'br',txt:'Finance query'},ref:refLine(x.o),extra:''}));
   return out;
 }
 function trfRoute(t){

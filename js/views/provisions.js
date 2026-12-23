@@ -603,6 +603,11 @@ function viewProvision(id){
      and Request tracking update from this same record${iss?` (issued ${N(issQty(iss))}, returned ${N(retQty(iss))}, pending <b>${N(pendQty(iss))}</b>)`:''}.
      A unit that came back different from the one issued: use <b>Line found at site</b> and pick the line it replaces.</p>
      ${iss?`<div style="margin-top:10px"><button class="btn ghost sm" onclick="go('returns')">Open Pending returns</button></div>`:''}</div>`;})():''}
+   ${finQ(p)?`<div class="banner red"><b>Finance query — ${esc(userName(finQ(p).by))} · ${fmtD(finQ(p).at)}</b><p>${esc(finQ(p).txt)}</p>
+     ${finOwner('Provision',p)?`<div style="margin-top:10px"><button class="btn amber sm" onclick="finReplyForm('Provision','${p.id}')">Answer the query</button></div>`:''}</div>`
+    :p.fin&&p.fin.status==='Approved'?`<div class="banner" style="border-left-color:var(--teal)"><b>Finance approved &amp; closed — ${esc(userName(p.fin.by))} · ${fmtD(p.fin.at)}</b><p>${esc(p.fin.remarks)}</p></div>`
+    :p.status==='Fully Collected'&&finCanAct()?`<div class="banner"><b>Collection complete — waiting for finance check</b><p>Check the figures below, then approve &amp; close or raise a query.</p>
+     <div style="margin-top:10px"><button class="btn teal sm" onclick="finCheck('Provision','${p.id}')">Finance check</button></div></div>`:''}
    ${dQ?`<div class="banner" style="border-left-color:var(--amber)"><b>${dN} collection entr${dN>1?'ies':'y'} in draft — ${N(dQ)} unit(s)</b>
      <p>Nothing has reached branch stock yet. Keep adding lines, then press <b>Submit collection</b> at the bottom right.
      Until you do, the entries can still be discarded and nothing is visible to TRCE or audit.</p></div>`:''}

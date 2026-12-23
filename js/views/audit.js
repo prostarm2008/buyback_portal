@@ -4,7 +4,7 @@
    MODULE 14 — AUDIT MANAGEMENT
    ============================================================ */
 function viewAudit(){
-  const t=TAB.aud||'queue';
+  const t=TAB.aud==='queue'?'records':(TAB.aud||'records');
   document.getElementById('pgActions').innerHTML=`<button class="btn" onclick="auditForm()">New audit</button>`;
   const q=DB.provisions.filter(p=>p.status==='Fully Collected');
   const scopes=['Collection Inventory','TRCE Inventory','Service Inventory','In Transit Inventory','Scrap Inventory'];
@@ -16,14 +16,14 @@ function viewAudit(){
     return sumQty(DB.stock.filter(x=>x.bucket==='Scrap'));
   };
   return `<div class="banner"><b>HO Finance Audit</b>
-    <p>Verify any inventory pool against the system position, record variance and attachments, then approve, flag a variance or call for investigation. Scrap disposal closure also sits with this team.</p></div>
+    <p>Verify any inventory pool against the system position, record variance and attachments, then approve, flag a variance or call for investigation.
+    Closing individual transactions — provisions, return provisions, scrap disposals — is done one by one with remarks on
+    <a onclick="go('fin')" style="cursor:pointer"><b>Finance check &amp; closure</b></a> (${N(q.length)} provision(s) waiting).</p></div>
    <div class="tabs">
-     <button class="${t==='queue'?'on':''}" onclick="TAB.aud='queue';render()">Pending verification (${q.length})</button>
      <button class="${t==='records'?'on':''}" onclick="TAB.aud='records';render()">Audit records (${DB.audits.length})</button>
      <button class="${t==='pos'?'on':''}" onclick="TAB.aud='pos';render()">Inventory position</button>
    </div>
-   ${t==='queue'?provTable(q)
-    :t==='records'?`<div class="panel"><div class="tbl-scroll"><table>
+   ${t==='records'?`<div class="panel"><div class="tbl-scroll"><table>
       <thead><tr><th>Audit</th><th>Date</th><th>Scope</th><th>Branch</th><th>Auditor</th><th class="num">System</th><th class="num">Physical</th><th class="num">Variance</th><th>Outcome</th></tr></thead>
       <tbody>${DB.audits.length?DB.audits.map(a=>`<tr><td><b>${a.id}</b></td><td class="mono">${fmtD(a.date)}</td>
         <td>${esc(a.scope)}</td><td>${esc(a.branch||'All')}</td><td><small>${esc(userName(a.by))}</small></td>
@@ -74,10 +74,8 @@ function saveAudit(outcome){
   DB.audits.unshift(a);
   logSys('Audit '+a.id+' on '+sc+(br?' at '+br:'')+' — system '+N(sys)+', physical '+N(a.physical)+'. '+outcome+'.'+
     (refLine(a)?' Reference — '+refLine(a)+'.':''));
-  if(outcome==='Approved'){
-    DB.provisions.filter(p=>p.status==='Fully Collected'&&(!br||p.branch===br)).forEach(p=>{
-      p.status='Closed'; p.log.push({t:stamp(),by:ME.id,txt:'Audit approved — provision closed.'});});
-  }
+  /* 2.0.5 — an inventory audit no longer closes provisions in bulk: each transaction is closed on
+     Finance check & closure with the finance remarks */
   save(); closeDlg(); TAB.aud='records'; render();
   toast('Audit recorded',outcome+'. Variance '+N(a.physical-sys)+' units.');
 }

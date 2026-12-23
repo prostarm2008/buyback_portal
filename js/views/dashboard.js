@@ -446,10 +446,10 @@ function dashAudit(){
   const dmg=DB.transfers.filter(t=>t.receipt).reduce((a,t)=>a+t.lines.reduce((x,l)=>x+(l.qtyDamaged||0),0),0);
   const miss=DB.transfers.filter(t=>t.receipt).reduce((a,t)=>a+t.lines.reduce((x,l)=>x+(l.qtyNotRecd||0),0),0);
   return kRow(
-    kpi('Pending audits',pend.length,'Collection complete, not verified','k-'+(pend.length?'red':'teal'),"goTo('audit')"),
+    kpi('Awaiting finance check',finQueue().filter(x=>!finQ(x.o)).length,'Approve & close, or query','k-'+(finQueue().some(x=>!finQ(x.o))?'red':'teal'),"goTo('fin')"),
     kpi('Variance to review',vary.length,'Provisions not collected exactly','k-amber',"goTo('reports','rep','var')"),
     kpi('Observations open',bad.length,A.length+' audit(s) recorded','k-'+(bad.length?'red':'teal'),"goTo('audit')"),
-    kpi('Closed and verified',closed.length,'Signed off','k-teal',"goTo('audit')"))
+    kpi('Queries with branch',finQueue().filter(x=>finQ(x.o)).length,closed.length+' provision(s) closed','k-'+(finQueue().some(x=>finQ(x.o))?'amber':'teal'),"goTo('fin','fin','query')"))
   +kGap+kRow(
     kpi('Declared nil at site',N(nilQ),nil+' line(s), with a reason on each','k-amber',"goTo('reports','rep','var')"),
     kpi('Found at site',fnd,'Lines the branch added','k-amber',"goTo('reports','rep','bcoll')"),
@@ -457,7 +457,7 @@ function dashAudit(){
     kpi('Damaged / missing in transit',N(dmg)+' / '+N(miss),'Across every received note','k-red',"goTo('reports','rep','recon')"))
   +kGap+kRow(
     kpi('Disposals open',sc.filter(s=>s.status!=='Closed').length,'Not yet closed','k-amber',"goTo('scrap')"),
-    kpi('Awaiting finance',scFin.length,'Certificate and value to verify','k-'+(scFin.length?'red':'teal'),"goTo('scrap')"),
+    kpi('Disposals awaiting finance',sc.filter(s=>['Vendor Accepted','Finance Verified'].includes(s.status)).length,'Certificate and value to verify','k-'+(sc.some(s=>['Vendor Accepted','Finance Verified'].includes(s.status))?'red':'teal'),"goTo('fin')"),
     kpi('Realised value',INRc(sc.reduce((a,s)=>a+ +(s.value||0),0)),'Entered against disposals','k-teal',"goTo('scrap')"),
     kpi('Overdue returns',over,'Material still at site','k-'+(over?'red':'teal'),"goTo('returns')"))
   +`<div class="rowsplit" style="margin-top:18px">

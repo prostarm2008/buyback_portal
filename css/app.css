@@ -558,3 +558,8 @@ td>b:first-child{overflow-wrap:anywhere}
 .bp-phase{padding:10px 0;border-bottom:1px solid var(--line)}
 .bp-phase:last-child{border-bottom:0}
 @media(max-width:900px){.bp-two,.bp .g3{grid-template-columns:1fr}}
+
+/* ---------- finance closure (2.0.5) ---------- */
+.banner.red{border-left-color:var(--red)}
+.banner.amber{border-left-color:var(--amber)}
+.banner ul{color:var(--muted);font-size:13px}

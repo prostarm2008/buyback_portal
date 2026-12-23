@@ -47,7 +47,11 @@ function viewScrap(){
        <td class="num">${N(s.lines.reduce((a,l)=>a+ +l.qty,0))}</td><td><small>${esc(s.vendor||'—')}</small></td>
        <td class="mono"><small>${s.pickupDate?fmtD(s.pickupDate):'—'}</small></td><td><small>${esc(s.weight||'—')}</small></td>
        <td class="num">${s.value?INR(s.value):'—'}</td><td>${tag(s.payment)}</td><td>${tag(s.status)}</td>
-       <td>${s.status==='Closed'?'<small style="color:var(--muted)">closed</small>':`<button class="btn ghost sm" onclick="scrapForm('${s.id}')">Update</button>`}</td></tr>`).join('')
+       <td class="nowrap">${s.status==='Closed'?(s.fin&&s.fin.status==='Approved'?`<button class="btn ghost sm" onclick="finCheck('Scrap','${s.id}')">Finance remarks</button>`:'<small style="color:var(--muted)">closed</small>')
+         :['Vendor Accepted','Finance Verified'].includes(s.status)?(finCanAct()?`<button class="btn sm" onclick="finCheck('Scrap','${s.id}')">Finance check</button>`
+           :finQ(s)&&finOwner('Scrap',s)?`<button class="btn amber sm" onclick="finReplyForm('Scrap','${s.id}')">Answer query</button>`
+           :`<button class="btn ghost sm" onclick="scrapForm('${s.id}')">Update</button>`)
+         :`<button class="btn ghost sm" onclick="scrapForm('${s.id}')">Update</button>`}</td></tr>`).join('')
        :`<tr><td colspan="11">${emptyBox('Scrap register is empty','Raise a pickup from the scrap bucket in TRCE.')}</td></tr>`}</tbody></table></div>`,
     `<button class="btn ghost sm" onclick="exportScrap()">Export CSV</button>`)}`;
 }
@@ -65,17 +69,17 @@ function scrapForm(id){
     <div class="fg"><label class="f">Invoice number</label><input class="inp" id="sd_i" value="${esc(s.invoice||'')}"></div>
     <div class="fg"><label class="f">Scrap value (₹)</label><input class="inp" id="sd_val" type="number" min="0" value="${s.value||0}"></div>
     <div class="fg"><label class="f">Payment status</label><select class="inp" id="sd_p">${opts(['Unpaid','Paid'],s.payment)}</select></div>
-    <div class="fg"><label class="f">Move to</label><select class="inp" id="sd_s">${opts(SCRAP_STAGES,next)}</select></div>
+    <div class="fg"><label class="f">Move to</label><select class="inp" id="sd_s">${opts(SCRAP_STAGES.filter(x=>!['Finance Verified','Closed'].includes(x)),['Finance Verified','Closed'].includes(next)?s.status:next)}</select></div>
    </div>
    <div class="fg"><label class="f">Remarks</label><input class="inp" id="sd_r" value="${esc(s.remarks||'')}"></div>
-   ${ME.role==='Audit'||ME.role==='Admin'?'':'<div class="hint">Finance verification and closure are restricted to the HO Finance Audit team.</div>'}`,
+   <div class="hint">Once the vendor has accepted, HO Finance Audit verifies the certificate and value and closes the disposal with remarks on <b>Finance check &amp; closure</b>.</div>`,
    `<button class="btn ghost" onclick="closeDlg()">Cancel</button><button class="btn" onclick="saveScrapDisp('${id}')">Save</button>`);
 }
 function saveScrapDisp(id){
   const s=DB.scraps.find(x=>x.id===id); if(!s) return;
   const to=val('sd_s');
-  if(['Finance Verified','Closed'].includes(to)&&!['Audit','Admin'].includes(ME.role))
-    return toast('Not permitted','Only HO Finance Audit can verify or close a disposal.');
+  if(['Finance Verified','Closed'].includes(to))
+    return toast('Use the finance check','HO Finance Audit closes a disposal with remarks on Finance check & closure.');
   const was=s.status;
   Object.assign(s,{vendor:val('sd_v'),pickupDate:val('sd_d'),weight:val('sd_w'),certificate:val('sd_c'),
     invoice:val('sd_i'),value:numv('sd_val'),payment:val('sd_p'),remarks:val('sd_r'),status:to});
