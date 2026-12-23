@@ -416,7 +416,7 @@ function returnForm(id){
       <th style="min-width:232px">Condition</th><th>Lands in</th></tr></thead>
     <tbody>${i.lines.map((l,ix)=>{const done=lineReturned(i,ix), bal=(+l.qty)-done;
       return `<tr><td style="word-break:normal;overflow-wrap:anywhere"><b>${esc(l.desc||matDesc(l))}</b></td><td class="num">${N(l.qty)}</td><td class="num">${N(done)}</td>
-       <td class="num"><input class="inline-edit" type="number" min="0" max="${bal}" id="rq_${ix}" value="${bal}" oninput="retTotals('${id}')"></td>
+       <td class="num"><input class="inline-edit" type="number" min="0" max="${bal}" id="rq_${ix}" value="" placeholder="0" oninput="retTotals('${id}')"></td>
        <td><select class="inline-edit" style="width:222px;text-align:left" id="rcn_${ix}" onchange="retTotals('${id}')">
          ${COLLECT_CONDS.map(c=>`<option value="${c.k}" ${c.k===RET_DEFAULT_COND?'selected':''}>${c.k}</option>`).join('')}</select></td>
        <td id="rl_${ix}"></td></tr>`;}).join('')}

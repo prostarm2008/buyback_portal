@@ -25,7 +25,7 @@ function collectForm(pid,iid){
        <td>${bkt(c.bucket)}<small>${NEEDS_TRCE(c.bucket)?'via TRCE handover':'branch stock, direct'}</small></td>
        <td class="num">${prior[c.k]?N(prior[c.k]):'—'}</td>
        <td class="num"><input class="inline-edit" type="number" min="0" id="cq_${ix}"
-         value="${ix===0?Math.max(0,bal):0}" oninput="collTotal(${i.qty},${got})"></td></tr>`).join('')}
+         value="" placeholder="0" oninput="collTotal(${i.qty},${got})"></td></tr>`).join('')}
      </tbody>
      <tfoot><tr><th colspan="3">Total this update</th><th class="num" id="cTot">0</th></tr></tfoot></table></div>
     <div id="cMsg" style="margin-top:8px;font-size:12.5px;color:var(--muted)"></div></div>

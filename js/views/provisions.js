@@ -483,7 +483,7 @@ function foundLineForm(pid){
 
    <div class="formsec">Collect it now<span>Leave the quantity at nil to add the line and collect later</span></div>
    <div class="grid g3">
-    <div class="fg"><label class="f">Quantity found</label><input class="inp" id="fd_q" type="number" min="0" value="1"></div>
+    <div class="fg"><label class="f">Quantity found</label><input class="inp" id="fd_q" type="number" min="0" value="" placeholder="0"></div>
     <div class="fg"><label class="f req">Physical condition</label><select class="inp" id="fd_c">${COLLECT_CONDS.map(c=>`<option>${c.k}</option>`).join('')}</select>
       <div class="fieldhint">Decides where the material lands</div></div>
     <div class="fg"><label class="f">Collection date</label><input class="inp" id="fd_d" type="date" value="${today()}"></div>
@@ -498,6 +498,7 @@ function foundLineForm(pid){
 function saveFoundLine(pid){
   const p=byId(pid);
   const q=numv('fd_q'), cond=val('fd_c'), repl=val('fd_rep');
+  if(!(q>0)) return toast('Quantity needed','Enter the quantity actually found at site.');
   const rl=repl?p.items.find(x=>x.id===repl):null;
   const l={id:uid('PI'),cat:val('m_cat'),cap:val('m_cap'),ah:val('m_ah'),make:val('m_make')||'Other',vdc:val('m_vdc'),
     code:val('m_code'),serial:val('m_sn'),uom:val('m_u')||'Nos',remarks:val('fd_rm'),
