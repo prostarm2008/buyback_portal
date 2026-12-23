@@ -105,7 +105,7 @@ function reportRows(t){
         const a=days(s.createdAt); const i=b.findIndex(x=>a>=x[0]&&a<=x[1]); m[k][i<0?3:i]+=s.qty;});
       return Object.entries(m).map(([k,v])=>{const p=k.split('|');return [p[0],LOC[p[1]],p[2],v[0],v[1],v[2],v[3]];});})()};}
   if(t==='aud') return {h:['Audit','Date','Scope','Branch'].concat(refCsvHead,['Auditor','System','Physical','Variance','Outcome']),
-    r:DB.audits.map(a=>[a.id,a.date,a.scope,a.branch||'All'].concat(refCsvRow(a),[userName(a.by),a.system,a.physical,a.physical-a.system,a.outcome]))};
+    r:invAudits().map(a=>[a.id,a.date,a.scope,a.branch||'All'].concat(refCsvRow(a),[userName(a.by),a.system,a.physical,a.physical-a.system,a.outcome]))};
   return {h:['Request','Branch'].concat(refCsvHead,['Material','Qty','Vendor','Pickup date','Weight','Certificate','Invoice','Value','Payment','Status']),
     r:DB.scraps.map(s=>[s.id,s.branch].concat(refCsvRow(s),[s.lines.map(l=>l.desc+' × '+l.qty).join('; '),
       s.lines.reduce((a,l)=>a+ +l.qty,0),s.vendor,s.pickupDate,s.weight,s.certificate,s.invoice,s.value,s.payment,s.status]))};

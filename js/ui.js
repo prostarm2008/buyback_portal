@@ -310,7 +310,9 @@ function routeOf(p){
     backT.some(t=>t.status==='Accepted')?'done':backT.length?'cur':(straight&&!everNeededTRCE?'done':'skip'),'var(--c-branch)',
     {name:bUser.name,role:'branch team'},'Receive reusable into service stock and scrap into scrap stock'));
   const fq=finQ(p);
-  nodes.push(node('audit','Finance',p.status==='Closed'?(p.fin&&p.fin.status==='Approved'?'approved':'verified'):fq?'query with branch':collDone?'awaiting check':'Not needed yet',
+  if(p.issueRef) nodes.push(node('audit','Return closed',p.status==='Closed'?'on collection — no finance check':'closes when collected',
+    p.status==='Closed'?'done':'skip','var(--c-done)',{name:bUser.name,role:'branch team'},'Closes itself when the return is collected'));
+  else nodes.push(node('audit','Finance',p.status==='Closed'?(p.fin&&p.fin.status==='Approved'?'approved':'verified'):fq?'query with branch':collDone?'awaiting check':'Not needed yet',
     p.status==='Closed'?'done':(collDone?'cur':'skip'),'var(--c-done)',
     fq?{name:bUser.name,role:'branch team'}:{name:aUser.name,role:'HO finance audit'},
     fq?'Answer the finance query':'Finance check — approve & close with remarks, or query'));

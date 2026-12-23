@@ -42,7 +42,7 @@ function viewFlow(){
     ['11','Scrap disposal','Branch TRCE raises, Audit closes — '+who('Audit'),'Scrap bucket ▸ Raise pickup, then Scrap management through to Finance verified.',
       DB.scraps.filter(s=>s.status!=='Closed').length+' open disposals'],
     ['12','Audit','HO Finance Audit — '+who('Audit'),'Audit management ▸ New audit against any inventory pool.',
-      DB.audits.length+' audits recorded']
+      invAudits().length+' audits recorded']
   ];
 
   return `<div class="banner" style="border-left-color:var(--red)"><b>Why a new provision may not show at the branch</b>

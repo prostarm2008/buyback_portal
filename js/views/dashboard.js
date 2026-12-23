@@ -441,7 +441,7 @@ function dashAudit(){
   const fnd=P.reduce((a,p)=>a+p.items.filter(i=>i.found).length,0);
   const openSh=P.filter(p=>openShort(p)).length;
   const sc=DB.scraps, scFin=sc.filter(s=>['Vendor Accepted','Vendor Pickup'].includes(s.status));
-  const A=DB.audits, bad=A.filter(a=>a.outcome!=='Approved');
+  const A=invAudits(), bad=A.filter(a=>a.outcome!=='Approved');
   const iss=DB.issues, over=iss.filter(i=>retStatus(i)==='Overdue').length;
   const dmg=DB.transfers.filter(t=>t.receipt).reduce((a,t)=>a+t.lines.reduce((x,l)=>x+(l.qtyDamaged||0),0),0);
   const miss=DB.transfers.filter(t=>t.receipt).reduce((a,t)=>a+t.lines.reduce((x,l)=>x+(l.qtyNotRecd||0),0),0);

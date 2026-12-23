@@ -119,8 +119,8 @@ function saveIssue(){
   const rows=stockAt('BranchService',br), lines=[];
   rows.forEach(s=>{ const e=document.getElementById('iq_'+s.id); if(!e||!e.value) return;
     const q=Math.min(+e.value,s.qty); if(q<1) return;
-    lines.push({desc:matDesc(s),qty:q,stockId:s.id,cat:s.cat,cap:s.cap,ah:s.ah,make:s.make,
-      src:{cat:s.cat,cap:s.cap,ah:s.ah,make:s.make,vdc:s.vdc}});});
+    lines.push({desc:matDesc(s),qty:q,stockId:s.id,cat:s.cat,cap:s.cap,ah:s.ah,make:s.make,vdc:s.vdc||'',code:s.code||'',serial:s.serial||'',
+      src:{cat:s.cat,cap:s.cap,ah:s.ah,make:s.make,vdc:s.vdc,code:s.code||'',serial:s.serial||''}});});
   if(!lines.length) return toast('Nothing selected','Enter an issue quantity.');
   if(!val('i_cu')) return toast('Customer needed','Enter the customer name.');
   if(!val('i_dc')) return toast('DC number needed',
@@ -148,7 +148,9 @@ function saveIssue(){
   /* a replacement at site leaves an old unit behind — raise the buyback for it */
   let rp=null;
   if((document.getElementById('i_ret')||{}).checked){
-    const srcRows=lines.map(l=>DB.stock.find(x=>x.id===l.stockId)).filter(Boolean);
+    /* 2.0.6 — material taken from the issue line itself (the stock row may be gone once fully issued) */
+    const srcRows=lines.map(l=>Object.assign({},l.src||{},{cat:(l.src||{}).cat||l.cat,cap:(l.src||{}).cap||l.cap,ah:(l.src||{}).ah||l.ah,
+      make:(l.src||{}).make||l.make,vdc:(l.src||{}).vdc||l.vdc,code:(l.src||{}).code||l.code,serial:(l.src||{}).serial||l.serial}));
     rp=refInherit({id:'BBP-'+YR()+'-'+nextNo('prov',4),
       customer:iss.customer,address:iss.location||'',site:iss.site||iss.siteId||iss.atmId||iss.customer,
       state:STATE_OF[iss.branch]||'',
@@ -250,6 +252,38 @@ function issReturns(i){
 }
 /* returns recorded on Pending returns before 2.0.3 are copied onto the provision as collected – no stock is
    added again (it was booked when the return was recorded). Same result on every device, so nothing travels twice. */
+/* 2.0.6 — return provisions raised before the fix carry "Other": take the material from the issue line;
+   stock booked from those lines gets the same material when it is unambiguous. Completed return provisions close
+   (re-issue returns are not sent to finance). Same result on every device. */
+function fixReturnProvisions(db){
+  (db.provisions||[]).filter(p=>p.issueRef).forEach(p=>{
+    const i=(db.issues||[]).find(x=>x.id===p.issueRef); if(!i) return;
+    const fixed=[];
+    p.items.filter(t=>!t.found).forEach((t,k)=>{
+      if(t.cat&&t.cat!=='Other') return;
+      const ix=t.issueLine!==undefined&&t.issueLine!==''?+t.issueLine:k, l=i.lines[ix]; if(!l) return;
+      const s=l.src||l;
+      Object.assign(t,{cat:s.cat||l.cat||'Other',cap:s.cap||l.cap||'',ah:s.ah||l.ah||'',make:s.make||l.make||'',vdc:s.vdc||l.vdc||''});
+      if(!t.code&&(s.code||l.code)) t.code=s.code||l.code;
+      if(t.cat!=='Other') fixed.push(t);
+    });
+    if(fixed.length){
+      (db.stock||[]).filter(r=>r.srcRef===p.id&&r.cat==='Other'&&!r.cap&&!r.make).forEach(r=>{
+        const from=fixed.filter(t=>(t.collected||[]).some(c=>!isDraftC(c)&&c.cond===r.cond&&!c.stockBooked));
+        const mats=[...new Set(from.map(t=>[t.cat,t.cap,t.ah,t.make,t.vdc].join('|')))];
+        if(mats.length===1){ const t=from[0]; Object.assign(r,{cat:t.cat,cap:t.cap,ah:t.ah,make:t.make,vdc:t.vdc}); if(t.code&&!r.code) r.code=t.code; }
+      });
+      p.log=p.log||[];
+      const txt='Material of '+fixed.length+' line(s) restored from issue '+i.id+' (was recorded as "Other").';
+      if(!p.log.some(x=>x.txt===txt)) p.log.push({t:p.provDate||'',by:'SYSTEM',txt});
+    }
+    if(p.status==='Fully Collected'&&!(p.fin&&p.fin.status==='Approved')){
+      p.status='Closed'; p.closedAt=p.closedAt||lastCollDate(p);
+      const txt='Return complete — closed. Returns of re-issued material are not sent to finance.';
+      p.log=p.log||[]; if(!p.log.some(x=>x.txt===txt)) p.log.push({t:p.closedAt,by:'SYSTEM',txt});
+    }
+  });
+}
 function syncIssueReturns(db){
   let n=0;
   (db.issues||[]).forEach(i=>{
@@ -343,9 +377,7 @@ function viewReturns(){
         <td><small>${esc(i.issuedTo||i.engineer||'—')}</small></td>
         <td>${retTag(st)}${i.provRef?`<small>${esc(i.provRef)} · ${esc((issProv(i)||{}).status||'—')}</small>`:''}</td>
         <td>${pendQty(i)&&['Branch','Admin'].includes(ME.role)?`<button class="btn sm" onclick="recordReturn('${i.id}')">Record return</button>`:''}
-            ${!pendQty(i)&&!i.closed&&!issProv(i)?(finCanAct()?`<button class="btn ghost sm" onclick="finCheck('Return','${i.id}')">Finance check</button>`
-              :finQ(i)&&finOwner('Return',i)?`<button class="btn amber sm" onclick="finReplyForm('Return','${i.id}')">Answer query</button>`:'<small class="muted">with finance</small>')
-              :!pendQty(i)&&issProv(i)&&issProv(i).status!=='Closed'?`<small class="muted">closes with ${esc(i.provRef)} at finance</small>`:''}
+            ${!pendQty(i)&&!i.closed&&!issProv(i)&&['Branch','Audit','Admin'].includes(ME.role)?`<button class="btn ghost sm" onclick="closeReturn('${i.id}')">Close</button>`:''}
             <button class="btn ghost sm" onclick="retHistory('${i.id}')">History</button></td></tr>`;}).join('')}
      </tbody></table></div></div>`
      :`<div class="panel">${emptyBox('Nothing issued yet','Issue reusable material to a site from Service stock & re-issue.')}</div>`}`;
@@ -470,9 +502,8 @@ function saveReturn(id){
   toast('Return recorded',N(Q)+' back — '+where+(D?' · '+N(D)+' unserviceable':'')+
     ' · '+N(pendQty(i))+' still pending.');
 }
-function closeReturn(id){                     // 2.0.5: kept for old links – closing is the finance check now
+function closeReturn(id){                     // older returns without a return provision – closed by the branch
   const i=DB.issues.find(x=>x.id===id); if(!i) return;
-  if(!i.closed&&!pendQty(i)) return finCanAct()?finCheck('Return',id):toast('With finance','HO Finance Audit closes this after checking it.');
   if(pendQty(i)) return toast('Still pending',N(pendQty(i))+' unit(s) have not come back.');
   i.closed=true; i.closedAt=today(); i.closedBy=ME.id;
   logSys('Return provision '+(i.retRef||i.id)+' closed — fully returned and verified.');

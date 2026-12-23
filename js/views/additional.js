@@ -3,6 +3,14 @@
 /* ============================================================
    MODULE 3 — ADDITIONAL COLLECTION
    ============================================================ */
+/* finance status of an entry (2.0.6) */
+function addlFinTag(a){
+  const f=finOf(a), q=finQ(a);
+  if(f&&f.status==='Approved') return `<small style="color:var(--teal)">Finance closed · ${fmtD(f.at)}</small>`;
+  if(q) return finOwner('Additional',a)?`<button class="btn amber sm" style="margin-top:4px" onclick="finReplyForm('Additional','${a.id}')">Answer finance query</button>`
+    :'<small style="color:var(--red)">Finance query open</small>';
+  return finCanAct()?`<button class="btn ghost sm" style="margin-top:4px" onclick="finCheck('Additional','${a.id}')">Finance check</button>`:'<small class="muted">With finance</small>';
+}
 function viewAddl(){
   document.getElementById('pgActions').innerHTML=
     `<button class="btn ghost sm" onclick="addlBulkForm()">Bulk upload</button>
@@ -28,7 +36,7 @@ function viewAddl(){
        const L=addlLines(a);
        return L.map((l,ix)=>`<tr class="${ix?'sub':''}">
         ${ix?'<td></td><td></td><td></td>'+(!br?'<td></td>':''):
-          `<td><b>${a.id}</b><small>${fmtD(a.date)}</small></td>
+          `<td><b>${a.id}</b><small>${fmtD(a.date)}</small>${addlFinTag(a)}</td>
            <td>${refMini(a,true)}</td>
            <td><b>${esc(a.customer)}</b><small>${esc(a.site)}${a.remarks?' · '+esc(a.remarks):''}</small></td>
            ${!br?`<td>${esc(a.branch)}</td>`:''}`}

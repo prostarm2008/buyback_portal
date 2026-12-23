@@ -157,6 +157,9 @@ function submitCollection(pid){
   p.status=p.items.every(x=>itemColl(x)>=(+x.qty))||!openShort(p)||(retIss&&!pendQty(retIss))?'Fully Collected':'Partially Collected';
   if(p.status==='Fully Collected'&&!wasDone&&variance(p)>0)
     logP(p,'Collection complete — '+N(collQty(p))+' of '+N(provQty(p))+' units; '+nilLines(p)+' line(s) declared nil at site.');
+  /* 2.0.6 — a return provision (material back from an issue to site) needs no finance check: it closes here */
+  if(p.issueRef&&p.status==='Fully Collected'){ p.status='Closed'; p.closedAt=today(); p.closedBy=ME.id;
+    logP(p,'Return complete — closed on collection. Returns of re-issued material are not sent to finance.'); }
   if(p.status==='Fully Collected'&&!wasDone)
     notify(USERS.filter(u=>u.role==='Audit').map(u=>u.email).join(', '),'[Buyback] '+p.id+' collection complete',
       p.customer+' at '+p.branch+'. Variance '+N(variance(p))+' units.');

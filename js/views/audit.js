@@ -20,19 +20,19 @@ function viewAudit(){
     Closing individual transactions — provisions, return provisions, scrap disposals — is done one by one with remarks on
     <a onclick="go('fin')" style="cursor:pointer"><b>Finance check &amp; closure</b></a> (${N(q.length)} provision(s) waiting).</p></div>
    <div class="tabs">
-     <button class="${t==='records'?'on':''}" onclick="TAB.aud='records';render()">Audit records (${DB.audits.length})</button>
+     <button class="${t==='records'?'on':''}" onclick="TAB.aud='records';render()">Audit records (${invAudits().length})</button>
      <button class="${t==='pos'?'on':''}" onclick="TAB.aud='pos';render()">Inventory position</button>
    </div>
    ${t==='records'?`<div class="panel"><div class="tbl-scroll"><table>
       <thead><tr><th>Audit</th><th>Date</th><th>Scope</th><th>Branch</th><th>Auditor</th><th class="num">System</th><th class="num">Physical</th><th class="num">Variance</th><th>Outcome</th></tr></thead>
-      <tbody>${DB.audits.length?DB.audits.map(a=>`<tr><td><b>${a.id}</b></td><td class="mono">${fmtD(a.date)}</td>
+      <tbody>${invAudits().length?invAudits().map(a=>`<tr><td><b>${a.id}</b></td><td class="mono">${fmtD(a.date)}</td>
         <td>${esc(a.scope)}</td><td>${esc(a.branch||'All')}</td><td><small>${esc(userName(a.by))}</small></td>
         <td class="num">${N(a.system)}</td><td class="num">${N(a.physical)}</td>
         <td class="num" style="font-weight:600;color:${a.system===a.physical?'var(--teal)':'var(--red)'}">${N(a.physical-a.system)}</td>
         <td>${tag(a.outcome)}</td></tr>`).join('')
         :`<tr><td colspan="9">${emptyBox('No audits recorded','Run one from the New audit button.')}</td></tr>`}</tbody></table></div></div>`
     :`<div class="panel"><div class="tbl-scroll"><table><thead><tr><th>Inventory pool</th><th class="num">System quantity</th><th>Last audited</th></tr></thead>
-      <tbody>${scopes.map(s=>{const last=DB.audits.filter(a=>a.scope===s).sort((a,b)=>b.date.localeCompare(a.date))[0];
+      <tbody>${scopes.map(s=>{const last=invAudits().filter(a=>a.scope===s).sort((a,b)=>b.date.localeCompare(a.date))[0];
         return `<tr><td><b>${s}</b></td><td class="num">${N(snap(s))}</td>
          <td>${last?fmtD(last.date)+' · '+esc(last.outcome):'<span style="color:var(--muted)">never</span>'}</td></tr>`;}).join('')}
       </tbody></table></div></div>`}`;

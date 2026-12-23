@@ -1,18 +1,53 @@
-/* Module 16 – finance check & closure (2.0.5)
+/* Module 16 – finance check & closure (2.0.5, scope 2.0.6)
    Prostarm Buyback & TRCE portal.
    HO Finance Audit checks every finished transaction one by one and either
      · approves it — the record is CLOSED with the finance remarks, or
      · raises a query — the record goes back to its owner, who answers; it then returns to the queue.
-   Nothing reaches "Closed" any other way: a buyback provision (including a return provision against an issue),
-   a scrap disposal and an older site return without its own provision. */
+   Finance sees: buyback provisions raised by the project team, additional material recorded by a branch, and scrap
+   disposals. Re-issue of reusable material to a site — and its return — is stock movement, not sent to finance:
+   a return provision closes itself when the return is collected.
+   Additional material: the branch owns the record, so finance keeps its decision in a finance record (audits
+   collection, id FIN-<entry>) and the branch's answer to a query is written on the entry itself. */
 
 const FIN_KINDS={
   Provision:{lb:'Buyback provision',page:'collect'},
+  Additional:{lb:'Additional material',page:'addl'},
   Scrap:{lb:'Scrap disposal',page:'scrap'},
   Return:{lb:'Site return',page:'returns'}
 };
-const finRec=(k,id)=>k==='Provision'?DB.provisions.find(x=>x.id===id):k==='Scrap'?DB.scraps.find(x=>x.id===id):DB.issues.find(x=>x.id===id);
-const finQ=o=>o&&o.fin&&o.fin.query&&o.fin.query.open?o.fin.query:null;
+const finRec=(k,id)=>k==='Provision'?DB.provisions.find(x=>x.id===id):k==='Additional'?DB.additional.find(x=>x.id===id)
+  :k==='Scrap'?DB.scraps.find(x=>x.id===id):DB.issues.find(x=>x.id===id);
+const isAddlRec=o=>!!o&&o.addl===true&&!o.items&&Array.isArray(o.lines)&&!o.retRef;
+const finRecId=o=>'FIN-'+o.id;
+const invAudits=()=>DB.audits.filter(a=>!a.refKind);          // inventory audits only, not finance records
+/* the finance decision of a record — on the record, or for additional material in its FIN-… record */
+function finOf(o){
+  if(!o) return null;
+  if(!isAddlRec(o)) return o.fin||null;
+  const F=DB.audits.find(x=>x.id===finRecId(o)); return F?F.fin:null;
+}
+function finQ(o){
+  const f=finOf(o), q=f&&f.query&&f.query.open?f.query:null;
+  if(!q) return null;
+  if(isAddlRec(o)&&(o.finReplies||[]).some(r=>r.queryAt===q.at)) return null;      // answered by the branch
+  return q;
+}
+/* the writable finance object (HO Finance Audit only); branch answers are folded in first */
+function finStore(o){
+  if(!isAddlRec(o)){ o.fin=o.fin||{status:'Pending',history:[]}; o.fin.history=o.fin.history||[]; return o.fin; }
+  let F=DB.audits.find(x=>x.id===finRecId(o));
+  if(!F){ F={id:finRecId(o),refKind:'Additional',ref:o.id,branch:o.branch,date:today(),by:ME.id,scope:'Finance closure',fin:{status:'Pending',history:[]}}; DB.audits.unshift(F); }
+  (o.finReplies||[]).forEach(r=>{
+    if(!F.fin.history.some(h=>h.act==='Answer'&&h.at===r.at)) F.fin.history.push({act:'Answer',by:r.by,at:r.at,txt:r.txt});
+    if(F.fin.query&&F.fin.query.at===r.queryAt&&F.fin.query.open){ F.fin.query.open=false; F.fin.status='Pending'; }
+  });
+  return F.fin;
+}
+function finTrailOf(o){
+  const h=((finOf(o)||{}).history||[]).slice();
+  if(isAddlRec(o)) (o.finReplies||[]).forEach(r=>{ if(!h.some(x=>x.act==='Answer'&&x.at===r.at)) h.push({act:'Answer',by:r.by,at:r.at,txt:r.txt}); });
+  return h.sort((a,b)=>String(a.at).localeCompare(String(b.at)));
+}
 const finCanAct=()=>['Audit','Admin'].includes(ME.role);
 /* who answers a finance query on a record */
 function finOwner(k,o,u){
@@ -21,29 +56,30 @@ function finOwner(k,o,u){
   if(k==='Scrap') return (u.role==='Branch'&&u.branch===o.branch)||(u.role==='HOTRCE'&&(o.branch==='Head Office'||!o.branch));
   return u.role==='Branch'&&u.branch===o.branch;
 }
-const finQty=(k,o)=>k==='Provision'?collQty(o):k==='Scrap'?o.lines.reduce((a,l)=>a+ +l.qty,0):retQty(o);
+const finQty=(k,o)=>k==='Provision'?collQty(o):k==='Additional'?addlQty(o):k==='Scrap'?o.lines.reduce((a,l)=>a+ +l.qty,0):retQty(o);
 /* every transaction finished on the ground and waiting for finance */
 function finQueue(){
   const out=[];
-  DB.provisions.filter(p=>p.status==='Fully Collected').forEach(p=>out.push({k:'Provision',id:p.id,o:p,branch:p.branch,
+  DB.provisions.filter(p=>p.status==='Fully Collected'&&!p.issueRef).forEach(p=>out.push({k:'Provision',id:p.id,o:p,branch:p.branch,
     who:p.customer+(p.site?' · '+p.site:''),since:lastCollDate(p),
     fig:`${N(provQty(p))} provisioned · ${N(collQty(p))} collected`+(variance(p)?` · <b style="color:var(--${variance(p)>0?'red':'amber'})">variance ${N(variance(p))}</b>`:''),
-    note:p.issueRef?'Return against '+p.issueRef:(nilLines(p)?nilLines(p)+' line(s) nil at site':'')}));
+    note:nilLines(p)?nilLines(p)+' line(s) nil at site':''}));
+  DB.additional.filter(a=>{const f=finOf(a); return !(f&&f.status==='Approved');}).forEach(a=>out.push({k:'Additional',id:a.id,o:a,branch:a.branch,
+    who:(a.customer||'')+(a.site?' · '+a.site:''),since:a.date,
+    fig:`${N(addlLines(a).length)} line(s) · ${N(addlQty(a))} unit(s)`,note:'Recorded by '+userName(a.by)+(a.bulk?' · bulk upload':'')}));
   DB.scraps.filter(s=>['Vendor Accepted','Finance Verified'].includes(s.status)).forEach(s=>out.push({k:'Scrap',id:s.id,o:s,branch:s.branch,
     who:(s.vendor||'vendor not entered')+(s.certificate?' · cert '+s.certificate:''),since:s.pickupDate||s.raisedAt,
     fig:`${N(finQty('Scrap',s))} unit(s) · ${s.value?INR(s.value):'<b style="color:var(--red)">no value</b>'} · ${esc(s.payment||'Unpaid')}`,
     note:!s.certificate?'No disposal certificate':''}));
-  DB.issues.filter(i=>i.retRef&&!i.closed&&!issProv(i)&&!pendQty(i)).forEach(i=>out.push({k:'Return',id:i.id,o:i,branch:i.branch,
-    who:(i.customer||'')+(i.site?' · '+i.site:''),since:((i.returns||[]).slice(-1)[0]||{}).at||i.date,
-    fig:`${N(issQty(i))} issued · ${N(retQty(i))} returned`,note:i.retRef}));
   return out;
 }
 function lastCollDate(p){ return p.items.flatMap(i=>(i.collected||[]).filter(c=>!isDraftC(c)).map(c=>c.date)).sort().pop()||p.provDate; }
 const finClosed=()=>[]
   .concat(DB.provisions.filter(p=>p.fin&&p.fin.status==='Approved').map(p=>({k:'Provision',id:p.id,o:p,branch:p.branch})))
+  .concat(DB.additional.filter(a=>(finOf(a)||{}).status==='Approved').map(a=>({k:'Additional',id:a.id,o:a,branch:a.branch})))
   .concat(DB.scraps.filter(s=>s.fin&&s.fin.status==='Approved').map(s=>({k:'Scrap',id:s.id,o:s,branch:s.branch})))
   .concat(DB.issues.filter(i=>i.fin&&i.fin.status==='Approved').map(i=>({k:'Return',id:i.id,o:i,branch:i.branch})))
-  .sort((a,b)=>String(b.o.fin.at).localeCompare(String(a.o.fin.at)));
+  .sort((a,b)=>String(finOf(b.o).at).localeCompare(String(finOf(a.o).at)));
 /* queries waiting for the signed-in user's answer */
 function finMyQueries(){
   return finQueue().filter(x=>finQ(x.o)&&finOwner(x.k,x.o));
@@ -63,7 +99,7 @@ function viewFinance(){
    <div class="kpis">
     ${kpi('Awaiting finance check',wait.length,'Ready to approve or query','k-'+(wait.length?'amber':'teal'),"TAB.fin='queue';render()")}
     ${kpi('Queries with branch',qry.length,'Waiting for the answer','k-'+(qry.length?'red':'teal'),"TAB.fin='query';render()")}
-    ${kpi('Closed this month',done.filter(x=>String(x.o.fin.at).slice(0,7)===month).length,done.length+' closed by finance in all','k-teal',"TAB.fin='done';render()")}
+    ${kpi('Closed this month',done.filter(x=>String(finOf(x.o).at).slice(0,7)===month).length,done.length+' closed by finance in all','k-teal',"TAB.fin='done';render()")}
     ${kpi('Variance in queue',N(wait.filter(x=>x.k==='Provision').reduce((a,x)=>a+Math.abs(variance(x.o)),0)),'Units short or over on provisions waiting','k-sky',"TAB.fin='queue';render()")}
    </div><div style="height:14px"></div>
    <div class="tabs">
@@ -101,8 +137,8 @@ function finDoneTable(list){
   return `<div class="panel"><div class="tbl-scroll"><table>
    <thead><tr><th>Transaction</th><th>Branch</th><th class="num">Units</th><th>Closed</th><th>By</th><th>Finance remarks</th><th>Queries</th><th></th></tr></thead>
    <tbody>${list.map(x=>`<tr><td><b>${esc(x.id)}</b><small>${FIN_KINDS[x.k].lb}</small></td><td>${esc(x.branch||'—')}</td>
-     <td class="num">${N(finQty(x.k,x.o))}</td><td class="mono"><small>${fmtD(x.o.fin.at)}</small></td><td><small>${esc(userName(x.o.fin.by))}</small></td>
-     <td><small>${esc(x.o.fin.remarks)}</small></td><td class="num">${N((x.o.fin.history||[]).filter(h=>h.act==='Query').length)}</td>
+     <td class="num">${N(finQty(x.k,x.o))}</td><td class="mono"><small>${fmtD(finOf(x.o).at)}</small></td><td><small>${esc(userName(finOf(x.o).by))}</small></td>
+     <td><small>${esc(finOf(x.o).remarks)}</small></td><td class="num">${N(finTrailOf(x.o).filter(h=>h.act==='Query').length)}</td>
      <td><button class="btn ghost sm" onclick="finCheck('${x.k}','${x.id}')">View</button></td></tr>`).join('')}</tbody></table></div></div>`;
 }
 function finSel(key,on){ WIZ.finSel=(WIZ.finSel||[]).filter(x=>x!==key); if(on) WIZ.finSel.push(key); render(); }
@@ -126,6 +162,12 @@ function finFacts(k,o){
       <div class="tbl-scroll"><table><thead><tr><th>Line</th><th class="num">Provisioned</th><th class="num">Collected</th><th>Nil at site</th><th>Condition</th><th class="num">Photos</th></tr></thead>
       <tbody>${lines}</tbody></table></div>`;
   }
+  if(k==='Additional') return `<div class="meta" style="margin-bottom:12px">${row('Customer',esc(o.customer||'—'))}${row('Site',esc(o.site||'—'))}
+      ${row('Branch',esc(o.branch))}${row('Date',fmtD(o.date))}${row('Recorded by',esc(userName(o.by)))}${row('Engineer',esc(o.engineer||'—'))}
+      ${row('Units',N(addlQty(o)))}${row('Photo',o.photo?'yes':'—')}${o.bulk?row('Source','bulk upload'):''}</div>
+      ${o.remarks?`<p class="hint" style="margin-top:0">${esc(o.remarks)}</p>`:''}
+      <div class="tbl-scroll"><table><thead><tr><th>Material</th><th>Code</th><th class="num">Qty</th><th>Condition</th><th>Remarks</th></tr></thead>
+      <tbody>${addlLines(o).map(l=>`<tr><td>${esc(matDesc(l))}</td><td class="mono">${esc(l.code||'—')}</td><td class="num">${N(l.qty)}</td><td>${tag(l.cond)}</td><td><small>${esc(l.remarks||'')}</small></td></tr>`).join('')}</tbody></table></div>`;
   if(k==='Scrap') return `<div class="meta" style="margin-bottom:12px">${row('Branch',esc(o.branch))}${row('Status',esc(o.status))}
       ${row('Vendor',esc(o.vendor||'—'))}${row('Pickup',o.pickupDate?fmtD(o.pickupDate):'—')}${row('Weight',esc(o.weight||'—'))}
       ${row('Certificate',esc(o.certificate||'—'))}${row('Invoice',esc(o.invoice||'—'))}${row('Units',N(finQty('Scrap',o)))}</div>
@@ -138,13 +180,13 @@ function finFacts(k,o){
       ${row('Site',esc(o.site||'—'))}${row('Issued',N(issQty(o)))}${row('Returned',N(retQty(o)))}${row('Unserviceable',N(retDmg(o)))}${row('DC',esc(o.dcNo||'—'))}</div>`;
 }
 function finHistory(o){
-  const h=(o.fin&&o.fin.history)||[];
+  const h=finTrailOf(o);
   if(!h.length) return '';
   return `<div class="section-h">Finance trail</div><ul class="log">${h.map(x=>`<li><b>${esc(x.act)} · ${esc(userName(x.by))} · ${fmtD(x.at)}</b><span>${esc(x.txt)}</span></li>`).join('')}</ul>`;
 }
 function finCheck(k,id){
   const o=finRec(k,id); if(!o) return;
-  const closed=o.fin&&o.fin.status==='Approved', qy=finQ(o), act=finCanAct()&&!closed;
+  const fo=finOf(o)||{}, closed=fo.status==='Approved', qy=finQ(o), act=finCanAct()&&!closed;
   const warn=[];
   if(k==='Provision'){
     if(variance(o)) warn.push(`Collected ${variance(o)>0?'short':'over'} by ${N(Math.abs(variance(o)))} unit(s).`);
@@ -160,7 +202,7 @@ function finCheck(k,id){
     ${warn.length?`<div class="banner amber" style="margin-top:12px"><b>Check before approving</b><ul style="margin:6px 0 0 18px;padding:0">${warn.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></div>`:''}
     ${qy?`<div class="banner red" style="margin-top:12px"><b>Query open with ${esc(o.branch||'the branch')}</b><p>${esc(qy.txt)}</p></div>`:''}
     ${finHistory(o)}
-    ${closed?`<div class="banner" style="margin-top:12px"><b>Approved &amp; closed by ${esc(userName(o.fin.by))} on ${fmtD(o.fin.at)}</b><p>${esc(o.fin.remarks)}</p></div>`
+    ${closed?`<div class="banner" style="margin-top:12px"><b>Approved &amp; closed by ${esc(userName(fo.by))} on ${fmtD(fo.at)}</b><p>${esc(fo.remarks)}</p></div>`
       :act?`<div class="fg" style="margin-top:12px"><label class="f req">Finance remarks</label>
         <textarea class="inp" id="fn_rm" rows="3" placeholder="What was checked — documents, values, variance accepted or why it is queried"></textarea>
         <div class="fieldhint">Mandatory. Saved on the record and shown to everyone who opens it.</div></div>`:''}`,
@@ -174,12 +216,14 @@ function finRemarks(){
   if(r.length<5){ toast('Finance remarks needed','Write what was checked (at least a few words).'); const e=document.getElementById('fn_rm'); if(e) e.focus(); return null; }
   return r;
 }
-function finTrail(o,act,txt){ o.fin=o.fin||{status:'Pending',history:[]}; o.fin.history=o.fin.history||[]; o.fin.history.push({act,by:ME.id,at:stamp(),txt}); }
+function finTrail(o,act,txt){ const f=finStore(o); f.history.push({act,by:ME.id,at:stamp(),txt}); return f; }
 function finClose(k,o,remarks){
-  if(o.fin&&o.fin.query) o.fin.query.open=false;
+  const f=finStore(o);
+  if(f.query) f.query.open=false;
   finTrail(o,'Approved',remarks);
-  Object.assign(o.fin,{status:'Approved',remarks,by:ME.id,at:stamp()});
-  if(k==='Provision'){
+  Object.assign(f,{status:'Approved',remarks,by:ME.id,at:stamp()});
+  if(k==='Additional'){ /* the entry stays as recorded; the decision lives in its finance record */ }
+  else if(k==='Provision'){
     o.status='Closed'; o.closedAt=today(); o.closedBy=ME.id;
     logP(o,'Finance approved & closed — '+remarks);
   } else if(k==='Scrap'){
@@ -201,8 +245,8 @@ function finApprove(k,id){
 function finQuery(k,id){
   const o=finRec(k,id); if(!o) return;
   const r=finRemarks(); if(!r) return;
-  finTrail(o,'Query',r);
-  o.fin.status='Query'; o.fin.query={open:true,txt:r,by:ME.id,at:stamp()};
+  const f=finTrail(o,'Query',r);
+  f.status='Query'; f.query={open:true,txt:r,by:ME.id,at:stamp()};
   if(k==='Provision') logP(o,'Finance query — '+r);
   else if(k==='Scrap'){ o.log=o.log||[]; o.log.push({t:stamp(),by:ME.id,txt:'Finance query — '+r}); }
   const to=USERS.filter(u=>u.active!==false&&finOwner(k,o,u)&&u.role!=='Admin').map(u=>u.email).filter(Boolean).join(', ');
@@ -226,8 +270,12 @@ function finReply(k,id){
   const o=finRec(k,id), qy=finQ(o); if(!o||!qy) return;
   const a=(val('fn_ans')||'').trim();
   if(a.length<3) return toast('Answer needed','Write your answer to the query.');
-  qy.open=false; qy.answer=a; qy.answeredBy=ME.id; qy.answeredAt=stamp();
-  finTrail(o,'Answer',a); o.fin.status='Pending';
+  if(k==='Additional'){            // the branch may not write finance records — the answer goes on its own entry
+    o.finReplies=o.finReplies||[]; o.finReplies.push({queryAt:qy.at,txt:a,by:ME.id,at:stamp()});
+  } else {
+    qy.open=false; qy.answer=a; qy.answeredBy=ME.id; qy.answeredAt=stamp();
+    o.fin.history.push({act:'Answer',by:ME.id,at:stamp(),txt:a}); o.fin.status='Pending';
+  }
   if(k==='Provision') logP(o,'Finance query answered — '+a);
   else if(k==='Scrap'){ o.log=o.log||[]; o.log.push({t:stamp(),by:ME.id,txt:'Finance query answered — '+a}); }
   notify(USERS.filter(u=>u.role==='Audit'&&u.active!==false).map(u=>u.email).filter(Boolean).join(', '),
@@ -252,7 +300,7 @@ function finBulk(){
 }
 function exportFinance(){
   const rows=[csvRow(['Transaction','Type','Branch','Units','Finance status','Remarks','Closed / raised by','Date','Queries raised','Last query','Last answer'])];
-  finQueue().concat(finClosed()).forEach(x=>{const f=x.o.fin||{}, h=f.history||[], lq=h.filter(e=>e.act==='Query').pop(), la=h.filter(e=>e.act==='Answer').pop();
+  finQueue().concat(finClosed()).forEach(x=>{const f=finOf(x.o)||{}, h=finTrailOf(x.o), lq=h.filter(e=>e.act==='Query').pop(), la=h.filter(e=>e.act==='Answer').pop();
     rows.push(csvRow([x.id,FIN_KINDS[x.k].lb,x.branch,finQty(x.k,x.o),f.status==='Approved'?'Closed':finQ(x.o)?'Query with branch':'Awaiting check',
       f.remarks||'',f.by?userName(f.by):'',f.at||'',h.filter(e=>e.act==='Query').length,lq?lq.txt:'',la?la.txt:'']));});
   dl('finance_closure_'+today()+'.csv',rows.join('\n'));

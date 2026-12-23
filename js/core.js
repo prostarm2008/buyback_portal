@@ -130,6 +130,7 @@ function migrate(db){
   Object.keys(base).forEach(k=>{ if(db[k]===undefined) db[k]=base[k]; });
   if(!Array.isArray(db.files)) db.files=[];
   if(typeof syncIssueReturns==='function') syncIssueReturns(db);
+  if(typeof fixReturnProvisions==='function') fixReturnProvisions(db);
   /* 2.0.2: one record per branch name; a repeated code gets the city letters (same result on every device) */
   if(Array.isArray(db.branches)){
     const byName={}; db.branches=db.branches.filter(b=>b&&b.name&&!byName[b.name]&&(byName[b.name]=1));
