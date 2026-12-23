@@ -5,13 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Buyback &amp; TRCE · Prostarm</title>
 <meta name="description" content="Buyback, TRCE Repair, Reusable Stock &amp; Scrap Management Portal – Prostarm Info Systems Ltd.">
-<meta name="theme-color" content="#0a2f57">
+<meta name="theme-color" content="#0d2a4a">
 <meta name="robots" content="noindex">
 <link rel="icon" type="image/png" href="assets/img/icon-color.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&family=JetBrains+Mono:wght@500;600&display=swap">
-<link rel="stylesheet" href="css/app.css?v=2.0.6">
+<link rel="stylesheet" href="css/app.css?v=2.0.7">
 </head>
 <body>
 <noscript>The Buyback portal needs JavaScript enabled.</noscript>
@@ -65,21 +62,37 @@
 </section>
 
 <div id="shell">
-  <aside class="rail" id="rail">
-    <div class="rail-top">
-      <img src="assets/img/icon-white.png" alt="">
-      <div><b>Buyback &amp; TRCE</b><span>Inventory · repair · scrap</span></div>
+  <header class="top">
+    <button class="icon-btn burger" id="burger" aria-label="Menu" title="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <a class="top-brand" onclick="go('dash')" href="javascript:void(0)" title="Dashboard">
+      <img class="logo" src="assets/img/logo-color.png" alt="Prostarm — Power Redefined">
+      <span class="app-t">Buyback &amp; TRCE Management System</span>
+    </a>
+    <div class="search" role="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="gSearch" type="search" placeholder="Search provision, issue, transfer, UID, site, docket" autocomplete="off" aria-label="Search">
+      <div class="search-results" id="gResults" hidden></div>
     </div>
+    <div class="top-actions">
+      <div id="syncDot" class="syncwrap"></div>
+      <button class="icon-btn" id="bellBtn" onclick="go('track')" title="Request tracking — work waiting for you" aria-label="Request tracking">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>
+        <span class="dot" id="bellDot" hidden></span></button>
+      <button class="icon-btn" id="themeBtn" onclick="toggleTheme()" title="Light / dark" aria-label="Switch light or dark theme">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+      <div class="user-wrap">
+        <button class="user-chip" id="userChip" onclick="userMenu()" aria-haspopup="true"></button>
+        <div class="user-menu" id="userMenu" hidden></div>
+      </div>
+    </div>
+  </header>
+  <aside class="rail" id="rail">
     <nav id="nav"></nav>
     <div class="rail-me" id="railMe"></div>
   </aside>
   <main>
-    <div class="topbar">
-      <div style="display:flex;gap:12px;align-items:center">
-        <button class="burger" id="burger" aria-label="Menu">☰</button>
-        <div><h1 id="pgTitle">Dashboard</h1><div class="sc" id="pgScope"></div></div>
-      </div>
-      <div id="syncDot" class="syncwrap"></div>
+    <div class="pagehead">
+      <div class="t"><h1 id="pgTitle">Dashboard</h1><div class="sc" id="pgScope"></div></div>
       <div class="tb-actions" id="pgActions"></div>
     </div>
     <div class="wrap" id="view"></div>
@@ -91,32 +104,32 @@
 <img src="assets/img/logo-color.png" alt="" hidden>
 
 <!-- configuration and engine -->
-<script src="js/config.js?v=2.0.6"></script>
-<script src="js/sha256.js?v=2.0.6"></script>
-<script src="js/users.js?v=2.0.6"></script>
-<script src="js/api.js?v=2.0.6"></script>
-<script src="js/masters.js?v=2.0.6"></script>
-<script src="js/core.js?v=2.0.6"></script>
+<script src="js/config.js?v=2.0.7"></script>
+<script src="js/sha256.js?v=2.0.7"></script>
+<script src="js/users.js?v=2.0.7"></script>
+<script src="js/api.js?v=2.0.7"></script>
+<script src="js/masters.js?v=2.0.7"></script>
+<script src="js/core.js?v=2.0.7"></script>
 <!-- interface -->
 <script src="js/vendor/xlsx.full.min.js?v=0.18.5"></script>
-<script src="js/ui.js?v=2.0.6"></script>
-<script src="js/views/dashboard.js?v=2.0.6"></script>
-<script src="js/views/provisions.js?v=2.0.6"></script>
-<script src="js/views/collection.js?v=2.0.6"></script>
-<script src="js/views/additional.js?v=2.0.6"></script>
-<script src="js/views/opening.js?v=2.0.6"></script>
-<script src="js/views/inventory.js?v=2.0.6"></script>
-<script src="js/views/transfers.js?v=2.0.6"></script>
-<script src="js/views/trce.js?v=2.0.6"></script>
-<script src="js/views/service.js?v=2.0.6"></script>
-<script src="js/views/scrap.js?v=2.0.6"></script>
-<script src="js/views/audit.js?v=2.0.6"></script>
-<script src="js/views/reports.js?v=2.0.6"></script>
-<script src="js/views/admin.js?v=2.0.6"></script>
-<script src="js/views/flowtest.js?v=2.0.6"></script>
-<script src="js/views/finance.js?v=2.0.6"></script>
-<script src="js/views/blueprint.js?v=2.0.6"></script>
-<script src="js/export.js?v=2.0.6"></script>
-<script src="js/app.js?v=2.0.6"></script>
+<script src="js/ui.js?v=2.0.7"></script>
+<script src="js/views/dashboard.js?v=2.0.7"></script>
+<script src="js/views/provisions.js?v=2.0.7"></script>
+<script src="js/views/collection.js?v=2.0.7"></script>
+<script src="js/views/additional.js?v=2.0.7"></script>
+<script src="js/views/opening.js?v=2.0.7"></script>
+<script src="js/views/inventory.js?v=2.0.7"></script>
+<script src="js/views/transfers.js?v=2.0.7"></script>
+<script src="js/views/trce.js?v=2.0.7"></script>
+<script src="js/views/service.js?v=2.0.7"></script>
+<script src="js/views/scrap.js?v=2.0.7"></script>
+<script src="js/views/audit.js?v=2.0.7"></script>
+<script src="js/views/reports.js?v=2.0.7"></script>
+<script src="js/views/admin.js?v=2.0.7"></script>
+<script src="js/views/flowtest.js?v=2.0.7"></script>
+<script src="js/views/finance.js?v=2.0.7"></script>
+<script src="js/views/blueprint.js?v=2.0.7"></script>
+<script src="js/export.js?v=2.0.7"></script>
+<script src="js/app.js?v=2.0.7"></script>
 </body>
 </html>

@@ -6,7 +6,7 @@
 window.BB_CONFIG = {
   appName: 'Buyback, TRCE Repair, Reusable Stock & Scrap Management Portal',
   shortName: 'Buyback',
-  version: '2.0.6',
+  version: '2.0.7',
 
   /* Data backend
      'local'         – everything stays in this browser. Use for offline testing / demos (demo accounts below).

@@ -114,14 +114,90 @@ function drawNav(){
   }).join('');
   { const on=document.querySelector('#nav a.on'), nv=document.getElementById('nav');   // keep the current page in view inside the rail only
     if(on&&nv){ const t=on.offsetTop-nv.offsetTop; if(t<nv.scrollTop||t+on.offsetHeight>nv.scrollTop+nv.clientHeight) nv.scrollTop=Math.max(0,t-nv.clientHeight/2); } }
-  document.getElementById('railMe').innerHTML=`<b>${esc(ME.name)}</b><span>${ROLE_LABEL[ME.role]} · ${esc(ME.branch)}</span>`+
-    `<span class="railver">v${esc(BB_CONFIG.version)} · ${ONLINE()?'SharePoint':'This browser'}</span>`+
-    (ONLINE()?`<button onclick="changePassword()">Change password</button><button onclick="logout()">Sign out</button>`:
-    `<span style="display:block;margin-top:8px;font-size:11px;color:#7ea9d4">Switch demo user</span>`+
-    `<select id="userSwitch" class="userswitch" onchange="switchUser(this.value)">`+
-      USERS.map(u=>`<option value="${u.id}" ${u.id===ME.id?'selected':''}>${esc(u.name.split(' ')[0])} · ${ROLE_LABEL[u.role]}${u.branch!=='Head Office'?' ('+u.branch.split('-')[1]+')':''}</option>`).join('')+
-    `</select><button onclick="logout()">Sign out</button>`);
+  /* 2.0.7 — the menu foot carries only who and which version; the person and sign-out sit in the top bar */
+  document.getElementById('railMe').innerHTML=`${esc(ROLE_LABEL[ME.role])} · ${esc(ME.branch)}<br>v${esc(BB_CONFIG.version)} · ${ONLINE()?'SharePoint':'This browser'}`;
+  const ini=String(ME.name||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+  document.getElementById('userChip').innerHTML=`<span class="avatar">${esc(ini)}</span><span class="u-txt"><span class="u-name">${esc(ME.name)}</span>`+
+    `<span class="u-role">${esc(ROLE_LABEL[ME.role])} – ${esc(ME.branch)}</span></span>`+
+    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>`;
+  const bd=document.getElementById('bellDot'); if(bd){ bd.hidden=!c.track; bd.textContent=c.track>99?'99+':c.track; }
 }
+/* top bar: user menu, light / dark, search */
+function userMenu(force){
+  const m=document.getElementById('userMenu'); if(!m) return;
+  const open=force!==undefined?force:m.hidden;
+  if(!open){ m.hidden=true; return; }
+  m.innerHTML=`<div class="um-h"><b>${esc(ME.name)}</b>${esc(ME.id)} · ${esc(ROLE_LABEL[ME.role])} · ${esc(ME.branch)}</div>`+
+    (ONLINE()?`<button onclick="userMenu(false);changePassword()">Change password</button>`:
+      `<div class="um-l">Switch demo user</div><select id="userSwitch" class="userswitch" onchange="userMenu(false);switchUser(this.value)">`+
+      USERS.map(u=>`<option value="${u.id}" ${u.id===ME.id?'selected':''}>${esc(u.name.split(' ')[0])} · ${ROLE_LABEL[u.role]}${u.branch!=='Head Office'?' ('+u.branch.split('-')[1]+')':''}</option>`).join('')+`</select>`)+
+    `<button onclick="userMenu(false);toggleTheme()">Light / dark theme</button>`+
+    `<button onclick="userMenu(false);logout()">Sign out</button>`;
+  m.hidden=false;
+}
+document.addEventListener('click',e=>{
+  const m=document.getElementById('userMenu');
+  if(m&&!m.hidden&&!e.target.closest('.user-wrap')) m.hidden=true;
+  const r=document.getElementById('gResults');
+  if(r&&!r.hidden&&!e.target.closest('.search')) r.hidden=true;
+});
+function applyTheme(t){
+  if(t==='dark'||t==='light') document.documentElement.setAttribute('data-theme',t); else document.documentElement.removeAttribute('data-theme');
+}
+function toggleTheme(){
+  const cur=document.documentElement.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+  const t=cur==='dark'?'light':'dark';
+  applyTheme(t); try{ localStorage.setItem('bb_theme',t); }catch(e){}
+}
+try{ applyTheme(localStorage.getItem('bb_theme')); }catch(e){}
+
+/* search across the records this person may see — provisions, issues, transfers, additional, scrap, repairs */
+function searchIndex(q){
+  q=String(q||'').trim().toLowerCase(); if(q.length<2) return [];
+  const has=(...v)=>v.some(x=>x!==undefined&&x!==null&&String(x).toLowerCase().includes(q));
+  const refs=o=>[o.uidNo,o.siteId,o.atmId,o.caseNo,o.ticket];
+  const out=[], can=k=>PAGES[k]&&PAGES[k].roles.includes(ME.role);
+  const myBr=o=>['Admin','Audit','HOTRCE','ProjectHead','Project'].includes(ME.role)||!o.branch||o.branch===ME.branch;
+  DB.provisions.filter(scopeProv).forEach(p=>{ if(has(p.id,p.customer,p.site,p.po,p.projectId,p.issueRef,...refs(p),...p.items.map(i=>i.serial)))
+    out.push({k:'Buyback provision',t:p.id,s:p.customer+' · '+(p.site||'')+' · '+p.status,go:`go('${can('collect')&&!can('prov')?'collect':'prov'}');openProv('${p.id}')`}); });
+  if(can('returns')||can('service')) DB.issues.filter(myBr).forEach(i=>{ if(has(i.id,i.retRef,i.provRef,i.customer,i.site,i.dcNo,...refs(i)))
+    out.push({k:'Issue to site',t:i.id,s:(i.customer||'')+' · '+(i.site||'')+' · '+retStatus(i),go:`go('${can('returns')?'returns':'service'}');retHistory('${i.id}')`}); });
+  const trBr=t=>['Admin','Audit','HOTRCE'].includes(ME.role)||t.fromBranch===ME.branch||t.toBranch===ME.branch;
+  if(can('transfers')) DB.transfers.filter(trBr).forEach(t=>{ const d=t.dispatch||{}; if(has(t.id,d.docket,d.courier,t.fromBranch,t.toBranch,...(t.provRefs||[])))
+    out.push({k:'Transfer',t:t.id,s:TTYPE(t.type).label+' · '+t.status+(d.docket?' · docket '+d.docket:''),go:`go('transfers');openTrf('${t.id}')`}); });
+  if(can('addl')) DB.additional.filter(myBr).forEach(a=>{ if(has(a.id,a.customer,a.site,...refs(a)))
+    out.push({k:'Additional material',t:a.id,s:(a.customer||'')+' · '+(a.site||'')+' · '+a.branch,go:`go('addl')`}); });
+  if(can('scrap')) DB.scraps.filter(myBr).forEach(x=>{ if(has(x.id,x.vendor,x.certificate,x.invoice))
+    out.push({k:'Scrap disposal',t:x.id,s:(x.vendor||'')+' · '+x.status,go:`go('scrap')`}); });
+  if(can('repair')) (DB.repairs||[]).filter(myBr).forEach(r=>{ if(has(r.id,r.provRef,r.failure,r.engineer))
+    out.push({k:'Repair',t:r.id,s:(r.provRef||'')+' · '+r.status,go:`go('repair')`}); });
+  return out.slice(0,25);
+}
+function drawSearch(){
+  const i=document.getElementById('gSearch'), r=document.getElementById('gResults'); if(!i||!r) return;
+  const q=i.value, res=searchIndex(q);
+  if(String(q).trim().length<2){ r.hidden=true; return; }
+  r.innerHTML=res.length?res.map((x,k)=>`<a class="${k===0?'sel':''}" onclick="pickSearch(${k})"><span class="kind">${esc(x.k)}</span><b>${esc(x.t)}</b><small>${esc(x.s)}</small></a>`).join('')
+    :`<div class="none">Nothing found for “${esc(q)}”.</div>`;
+  r.hidden=false; WIZ.gs=res;
+}
+function pickSearch(k){
+  const x=(WIZ.gs||[])[k]; if(!x) return;
+  document.getElementById('gResults').hidden=true; document.getElementById('gSearch').value='';
+  document.getElementById('rail').classList.remove('open');
+  new Function(x.go)();
+}
+(()=>{ const i=document.getElementById('gSearch'); if(!i) return;
+  i.addEventListener('input',drawSearch);
+  i.addEventListener('focus',drawSearch);
+  i.addEventListener('keydown',e=>{
+    const r=document.getElementById('gResults'), a=[...r.querySelectorAll('a')], s=a.findIndex(x=>x.classList.contains('sel'));
+    if(e.key==='Escape'){ r.hidden=true; i.blur(); }
+    else if(e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); if(!a.length) return;
+      const n=(s+(e.key==='ArrowDown'?1:-1)+a.length)%a.length; a.forEach(x=>x.classList.remove('sel')); a[n].classList.add('sel'); a[n].scrollIntoView({block:'nearest'}); }
+    else if(e.key==='Enter'){ if(s>=0) pickSearch(s); }
+  });
+})();
 function go(p){ PAGE=p; OPEN=null; FILTER={}; document.getElementById('rail').classList.remove('open'); render(); window.scrollTo(0,0); pullSoon(); }
 /* opening another page reads other users' changes if the last read is older than a minute (SharePoint mode) */
 function pullSoon(){ try{ if(ONLINE()&&BB.adapter.pullIfStale) BB.adapter.pullIfStale(); }catch(e){} }
