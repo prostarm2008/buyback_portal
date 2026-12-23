@@ -148,6 +148,7 @@ function toggleTheme(){
   const cur=document.documentElement.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
   const t=cur==='dark'?'light':'dark';
   applyTheme(t); try{ localStorage.setItem('bb_theme',t); }catch(e){}
+  if(PAGE==='dash'&&!OPEN) render();               // charts pick up the new colours
 }
 try{ applyTheme(localStorage.getItem('bb_theme')); }catch(e){}
 
@@ -226,6 +227,8 @@ function render(){
   v.innerHTML=({returns:viewReturns,handover:viewHandover,track:viewTrack,flow:viewFlow,dash:viewDash,prov:viewProvList,collect:viewCollect,addl:viewAddl,binv:viewBranchInv,opening:viewOpening,
     transfers:viewTransfers,trce:viewTRCE,repair:viewRepair,hotrce:viewHOTRCE,service:viewService,
     scrap:viewScrap,fin:viewFinance,audit:viewAudit,reports:viewReports,admin:viewAdmin,blueprint:viewBlueprint}[PAGE]||viewDash)();
+  /* work a view asked to run once its HTML is in place (the dashboard draws its charts here) */
+  const after=(window.__after||[]).splice(0); after.forEach(f=>{ try{ f(); }catch(e){ console.error(e); } });
 }
 const openProv=id=>{OPEN={kind:'prov',id};render();window.scrollTo(0,0);};
 const openTrf=id=>{OPEN={kind:'trf',id};render();window.scrollTo(0,0);};
